@@ -37,9 +37,9 @@
     chasmFallY: 685
   });
 
-  // Extension hooks reserved for Phases 2–20
+  // Extension hooks reserved for Phases 3–20
   const PHASE_REGISTRY = Object.freeze({
-    currentPhase: 2,
+    currentPhase: 3,
     totalPlannedPhases: 20,
     modules: {
       physics: true,
@@ -47,7 +47,8 @@
       augerObstacles: true,
       hudAndScreens: true,
       multiLevelData: true,
-      environmentEffects: true
+      environmentEffects: true,
+      viaductAlignment: true
     }
   });
 
@@ -267,6 +268,7 @@
     winObjectives: document.getElementById("win-objectives"),
     gameoverReason: document.getElementById("gameover-reason"),
     btnStartGame: document.getElementById("btn-start-game"),
+    btnResetOptics: document.getElementById("btn-reset-optics"),
     btnPauseHud: document.getElementById("btn-pause-hud"),
     btnRestartHud: document.getElementById("btn-restart-hud"),
     btnResume: document.getElementById("btn-resume"),
@@ -355,6 +357,7 @@
     state.activeScopeId = "A";
     state.viaductActive = false;
     state.viaductPower = 0;
+    state.viaductConnectAnim = 0;
     state.objectives = {
       hopperPurged: false,
       viaductAligned: false,
@@ -367,7 +370,9 @@
     state.hoppers = cfg.hoppers.map((h) => ({ ...h }));
     state.scopes = cfg.scopes.map((s) => ({
       ...s,
-      aligned: false
+      aligned: false,
+      invalidAngle: false,
+      lockFlash: 0
     }));
     state.viaduct = { ...cfg.viaduct };
     state.beacon = { ...cfg.beacon };
@@ -424,11 +429,14 @@
     ui.hudProgressText.textContent = `${completedCount} / 3`;
     ui.hudProgressFill.style.width = `${Math.round((completedCount / 3) * 100)}%`;
 
+    const alignedCount = state.scopes.filter((s) => s.aligned).length;
+    const anyInvalid = state.scopes.some((s) => s.invalidAngle);
+
     let objectiveText = "Cross the laser viaduct to the Survey Beacon";
     if (!state.objectives.hopperPurged) {
       objectiveText = "1/3: Purge the clogged auger hopper (E or Click)";
     } else if (!state.objectives.viaductAligned) {
-      objectiveText = "2/3: Align Scope A & Scope B to form the viaduct";
+      objectiveText = `2/3: Align Scope A & B (${alignedCount}/${state.scopes.length} aligned)`;
     } else if (!state.objectives.beaconReached) {
       objectiveText = "3/3: Cross the Laser Viaduct to the East Beacon";
     } else {
@@ -449,8 +457,11 @@
     } else if (state.viaductActive) {
       ui.hudStatus.textContent = "VIADUCT LOCKED";
       ui.hudStatus.classList.add("status-clear");
+    } else if (anyInvalid && state.objectives.hopperPurged) {
+      ui.hudStatus.textContent = `SCOPE ${state.activeScopeId} • OFF-AXIS`;
+      ui.hudStatus.classList.add("status-danger");
     } else {
-      ui.hudStatus.textContent = `SCOPE ${state.activeScopeId} ACTIVE`;
+      ui.hudStatus.textContent = `SCOPE ${state.activeScopeId} (${alignedCount}/${state.scopes.length})`;
       ui.hudStatus.classList.add("status-active");
     }
 
@@ -582,6 +593,22 @@
     scope.angleDeg = deg;
   }
 
+  function resetScopeAngles() {
+    const cfg = LEVEL_CONFIGS[state.levelIndex];
+    state.scopes.forEach((s, i) => {
+      s.angleDeg = cfg.scopes[i].angleDeg;
+      s.aligned = false;
+      s.invalidAngle = false;
+      s.lockFlash = 0;
+    });
+    state.viaductActive = false;
+    state.viaductConnectAnim = 0;
+    state.objectives.viaductAligned = false;
+    state.statusToast = "Theodolite optics reset to initial calibration.";
+    state.statusToastTimer = 2.2;
+    updateHUD();
+  }
+
   window.addEventListener("keydown", (e) => {
     const key = e.key.toLowerCase();
     state.keys[key] = true;
@@ -615,6 +642,8 @@
     } else if (key === "2") {
       state.activeScopeId = "B";
       updateHUD();
+    } else if (key === "x") {
+      resetScopeAngles();
     } else if (key === "e") {
       // E purges nearby hopper first; if none, user can also use Q/E or arrows
       tryPurgeNearbyHopper(null);
@@ -673,10 +702,32 @@
     state.mouse.draggingScopeId = null;
   });
 
+  canvas.addEventListener(
+    "wheel",
+    (e) => {
+      if (state.mode !== GAME_STATES.PLAYING) return;
+      const active = state.scopes.find((s) => s.id === state.activeScopeId);
+      if (!active || (active.requiresHopperClear && !state.objectives.hopperPurged)) return;
+      e.preventDefault();
+      const step = e.deltaY > 0 ? 1.5 : -1.5;
+      active.angleDeg = Math.max(
+        active.minDeg,
+        Math.min(active.maxDeg, active.angleDeg + step)
+      );
+    },
+    { passive: false }
+  );
+
   // Button bindings
   ui.btnStartGame.addEventListener("click", () => {
     loadLevel(state.selectedStartLevel);
     setGameMode(GAME_STATES.PLAYING);
+  });
+
+  ui.btnResetOptics.addEventListener("click", () => {
+    if (state.mode === GAME_STATES.PLAYING) {
+      resetScopeAngles();
+    }
   });
 
   ui.btnPauseHud.addEventListener("click", () => {
@@ -819,13 +870,30 @@
     }
 
     let allAligned = true;
+    let statusDirty = false;
     for (const s of state.scopes) {
+      if (s.lockFlash > 0) s.lockFlash = Math.max(0, s.lockFlash - dt * 2.4);
+
       const unlocked = !s.requiresHopperClear || state.objectives.hopperPurged;
       const diff = Math.abs(s.angleDeg - s.targetDeg);
       if (unlocked && diff <= PHYSICS.snapToleranceDeg && !state.mouse.down) {
         s.angleDeg = s.targetDeg;
       }
+
+      const wasAligned = s.aligned;
+      const wasInvalid = s.invalidAngle;
       s.aligned = unlocked && Math.abs(s.angleDeg - s.targetDeg) <= PHYSICS.alignToleranceDeg;
+      s.invalidAngle = unlocked && !s.aligned && Math.abs(s.angleDeg - s.targetDeg) > 15;
+
+      if (s.aligned && !wasAligned) {
+        s.lockFlash = 1.0;
+        state.statusToast = `${s.label} Optical Lock Confirmed (${s.targetDeg.toFixed(1)}°)`;
+        state.statusToastTimer = 2.0;
+        statusDirty = true;
+      } else if (wasAligned !== s.aligned || wasInvalid !== s.invalidAngle) {
+        statusDirty = true;
+      }
+
       if (!s.aligned) allAligned = false;
     }
 
@@ -835,15 +903,20 @@
 
     if (state.viaductActive) {
       state.viaductPower = Math.min(1, state.viaductPower + dt * 3.5);
+      state.viaductConnectAnim = Math.min(1, state.viaductConnectAnim + dt * 2.4);
       if (!prevViaduct) {
+        state.viaductConnectAnim = 0.05;
         state.statusToast = "Laser Viaduct Stabilized! Cross the chasm to the Beacon.";
         state.statusToastTimer = 3.2;
-        updateHUD();
+        statusDirty = true;
       }
     } else {
       state.viaductPower = Math.max(0, state.viaductPower - dt * 4);
-      if (prevViaduct) updateHUD();
+      state.viaductConnectAnim = Math.max(0, state.viaductConnectAnim - dt * 3);
+      if (prevViaduct) statusDirty = true;
     }
+
+    if (statusDirty) updateHUD();
   }
 
   function update(dt) {
@@ -1357,6 +1430,29 @@
       ctx.lineTo(s.x + 14, s.y);
       ctx.stroke();
 
+      // Brass protractor arc & valid alignment zone (visible when unlocked & selected or adjusting)
+      if (unlocked && (isSelected || !s.aligned)) {
+        const minRad = (s.minDeg * Math.PI) / 180;
+        const maxRad = (s.maxDeg * Math.PI) / 180;
+        const tolRad = (PHYSICS.alignToleranceDeg * Math.PI) / 180;
+        const targetRad = (s.targetDeg * Math.PI) / 180;
+
+        ctx.save();
+        ctx.strokeStyle = isSelected ? "rgba(255, 209, 102, 0.35)" : "rgba(176, 159, 130, 0.18)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(originX, originY, 34, minRad, maxRad);
+        ctx.stroke();
+
+        // Valid target angle sweet-spot arc
+        ctx.strokeStyle = s.aligned ? "rgba(56, 228, 216, 0.85)" : "rgba(88, 214, 141, 0.65)";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(originX, originY, 34, targetRad - tolRad, targetRad + tolRad);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       // Target ghost guide line (helps beginners see desired alignment)
       if (unlocked && !s.aligned) {
         const tRad = (s.targetDeg * Math.PI) / 180;
@@ -1364,7 +1460,7 @@
         const ty = originY + Math.sin(tRad) * s.range;
         ctx.save();
         ctx.setLineDash([6, 8]);
-        ctx.strokeStyle = "rgba(255, 209, 102, 0.28)";
+        ctx.strokeStyle = "rgba(255, 209, 102, 0.30)";
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(originX, originY);
@@ -1373,7 +1469,7 @@
         ctx.setLineDash([]);
 
         // Target reticle ring
-        ctx.strokeStyle = "rgba(255, 209, 102, 0.65)";
+        ctx.strokeStyle = "rgba(255, 209, 102, 0.72)";
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.arc(tx, ty, 9, 0, Math.PI * 2);
@@ -1381,25 +1477,47 @@
         ctx.restore();
       }
 
-      // Visible optical sight line
+      // Visible optical sight line (valid = cyan, adjusting = amber, invalid/off-axis = dashed red-orange)
       if (unlocked) {
         const rad = (s.angleDeg * Math.PI) / 180;
         const ex = originX + Math.cos(rad) * s.range;
         const ey = originY + Math.sin(rad) * s.range;
 
         ctx.save();
-        ctx.strokeStyle = s.aligned ? "rgba(56, 228, 216, 0.9)" : "rgba(240, 168, 48, 0.78)";
-        ctx.lineWidth = s.aligned ? 3.5 : 2.5;
+        if (s.aligned) {
+          ctx.strokeStyle = "rgba(56, 228, 216, 0.95)";
+          ctx.lineWidth = 3.5;
+        } else if (s.invalidAngle) {
+          ctx.setLineDash([8, 6]);
+          ctx.strokeStyle = "rgba(240, 93, 78, 0.82)";
+          ctx.lineWidth = 2.5;
+        } else {
+          ctx.strokeStyle = "rgba(240, 168, 48, 0.82)";
+          ctx.lineWidth = 2.5;
+        }
+
         ctx.beginPath();
         ctx.moveTo(originX, originY);
         ctx.lineTo(ex, ey);
         ctx.stroke();
+        ctx.setLineDash([]);
 
         // Sight reticle tip
-        ctx.fillStyle = s.aligned ? "#38e4d8" : "#ffd166";
+        ctx.fillStyle = s.aligned ? "#38e4d8" : s.invalidAngle ? "#f05d4e" : "#ffd166";
         ctx.beginPath();
-        ctx.arc(ex, ey, 4.5, 0, Math.PI * 2);
+        ctx.arc(ex, ey, s.aligned ? 5 : 4.5, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
+      }
+
+      // Lock-in flash ring animation
+      if (s.lockFlash > 0) {
+        ctx.save();
+        ctx.strokeStyle = `rgba(56, 228, 216, ${s.lockFlash})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(originX, originY, 18 + (1 - s.lockFlash) * 28, 0, Math.PI * 2);
+        ctx.stroke();
         ctx.restore();
       }
 
@@ -1409,22 +1527,28 @@
       ctx.rotate((s.angleDeg * Math.PI) / 180);
       ctx.fillStyle = unlocked ? "#d49b38" : "#55483a";
       ctx.fillRect(-10, -6, 26, 12);
-      ctx.fillStyle = s.aligned ? "#38e4d8" : unlocked ? "#ffd166" : "#f05d4e";
+      ctx.fillStyle = s.aligned ? "#38e4d8" : s.invalidAngle ? "#f05d4e" : unlocked ? "#ffd166" : "#f05d4e";
       ctx.fillRect(14, -4, 5, 8);
       ctx.restore();
 
-      // Label & status badge
+      // Label, live degree readout & alignment feedback
       ctx.font = "700 12px Segoe UI, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillStyle = s.aligned ? "#58d68d" : isSelected ? "#ffd166" : "#b09f82";
+      ctx.fillStyle = s.aligned
+        ? "#58d68d"
+        : s.invalidAngle
+          ? "#f05d4e"
+          : isSelected
+            ? "#ffd166"
+            : "#b09f82";
       const badge = !unlocked
         ? `${s.label} (LOCKED)`
         : s.aligned
-          ? `${s.label} ✓`
-          : isSelected
-            ? `[${s.id}] ${s.label}`
-            : s.label;
-      ctx.fillText(badge, s.x, s.y - 42);
+          ? `${s.label} ✓ (${s.angleDeg.toFixed(1)}°)`
+          : s.invalidAngle
+            ? `${s.label} ${s.angleDeg.toFixed(1)}° • OFF-AXIS`
+            : `${isSelected ? `[${s.id}] ` : ""}${s.label} ${s.angleDeg.toFixed(1)}° → ${s.targetDeg.toFixed(1)}°`;
+      ctx.fillText(badge, s.x, s.y - 46);
     }
   }
 
@@ -1445,12 +1569,14 @@
 
     if (state.viaductPower <= 0.01) return;
 
+    const spanW = (v.x2 - v.x1) * Math.min(1, state.viaductConnectAnim || state.viaductPower);
+
     ctx.save();
     ctx.globalAlpha = state.viaductPower;
 
     // Outer laser glow
     ctx.fillStyle = "rgba(56, 228, 216, 0.25)";
-    ctx.fillRect(v.x1, v.y - 6, v.x2 - v.x1, v.thickness + 12);
+    ctx.fillRect(v.x1, v.y - 6, spanW, v.thickness + 12);
 
     // Solid laser bridge deck
     const beamGrad = ctx.createLinearGradient(0, v.y, 0, v.y + v.thickness);
@@ -1458,13 +1584,22 @@
     beamGrad.addColorStop(0.5, "#38e4d8");
     beamGrad.addColorStop(1, "#168a84");
     ctx.fillStyle = beamGrad;
-    ctx.fillRect(v.x1, v.y, v.x2 - v.x1, v.thickness);
+    ctx.fillRect(v.x1, v.y, spanW, v.thickness);
 
     // Animated energy truss ticks
     ctx.fillStyle = "rgba(255, 255, 255, 0.55)";
     const tickOffset = (state.animTime * 80) % 28;
-    for (let tx = v.x1 + tickOffset; tx < v.x2 - 4; tx += 28) {
+    for (let tx = v.x1 + tickOffset; tx < v.x1 + spanW - 4; tx += 28) {
       ctx.fillRect(tx, v.y + 2, 4, v.thickness - 4);
+    }
+
+    // Connection wavefront pulse during bridge formation
+    if (state.viaductConnectAnim > 0 && state.viaductConnectAnim < 1) {
+      const headX = v.x1 + spanW;
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(headX, v.y + v.thickness / 2, 11, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     ctx.restore();
