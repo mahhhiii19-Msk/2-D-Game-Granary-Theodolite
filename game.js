@@ -37,9 +37,9 @@
     chasmFallY: 685
   });
 
-  // Extension hooks reserved for Phases 11–20
+  // Extension hooks reserved for Phases 12–20
   const PHASE_REGISTRY = Object.freeze({
-    currentPhase: 11,
+    currentPhase: 12,
     totalPlannedPhases: 20,
     modules: {
       physics: true,
@@ -56,7 +56,8 @@
       splitLaneLevel2: true,
       dualLaneSync: true,
       hopperMazeLevel3: true,
-      laserViaductNetwork: true
+      laserViaductNetwork: true,
+      sightCalibration: true
     }
   });
 
@@ -704,7 +705,9 @@
         ui.hudAngleReadout.classList.add("status-ready");
       } else {
         const tol = activeScope.toleranceDeg || PHYSICS.alignToleranceDeg;
-        ui.hudAngleReadout.textContent = `${activeScope.id}: ${activeScope.angleDeg.toFixed(1)}° / ${activeScope.targetDeg.toFixed(1)}° (±${tol.toFixed(1)}°)`;
+        const pct = activeScope.calibrationPct !== undefined ? activeScope.calibrationPct : 0;
+        const fineTag = state.keys["shift"] ? " [FINE]" : "";
+        ui.hudAngleReadout.textContent = `${activeScope.id}: ${activeScope.angleDeg.toFixed(1)}°/${activeScope.targetDeg.toFixed(1)}° (${pct}%)${fineTag}`;
         if (activeScope.aligned) ui.hudAngleReadout.classList.add("status-clear");
         else if (activeScope.nearAligned) ui.hudAngleReadout.classList.add("status-ready");
         else if (activeScope.invalidAngle) ui.hudAngleReadout.classList.add("status-danger");
@@ -1039,7 +1042,8 @@
       const active = state.scopes.find((s) => s.id === state.activeScopeId);
       if (!active || !isScopeUnlocked(active)) return;
       e.preventDefault();
-      const step = e.deltaY > 0 ? 1.5 : -1.5;
+      const stepMag = e.shiftKey ? 0.25 : 1.5;
+      const step = e.deltaY > 0 ? stepMag : -stepMag;
       active.angleDeg = Math.max(
         active.minDeg,
         Math.min(active.maxDeg, active.angleDeg + step)
@@ -1230,9 +1234,10 @@
         if (state.keys["arrowup"]) rot -= 1;
 
         if (rot !== 0) {
+          const speedScale = state.keys["shift"] ? 0.25 : 1.0;
           active.angleDeg = Math.max(
             active.minDeg,
-            Math.min(active.maxDeg, active.angleDeg + rot * PHYSICS.scopeRotateSpeed * 42 * dt)
+            Math.min(active.maxDeg, active.angleDeg + rot * PHYSICS.scopeRotateSpeed * 42 * speedScale * dt)
           );
         }
       }
@@ -1265,18 +1270,28 @@
       const wasAligned = s.aligned;
       const wasNear = s.nearAligned;
       const wasInvalid = s.invalidAngle;
+      const prevPct = s.calibrationPct;
       const finalDiff = Math.abs(s.angleDeg - s.targetDeg);
 
       s.aligned = unlocked && finalDiff <= tol;
+      s.perfectAligned = unlocked && finalDiff <= tol * 0.35;
       s.nearAligned = unlocked && !s.aligned && finalDiff <= tol * 2.4;
       s.invalidAngle = unlocked && !s.aligned && !s.nearAligned && finalDiff > 15;
+      s.calibrationPct = unlocked ? Math.max(0, Math.min(100, Math.round(100 - (finalDiff / 30) * 100))) : 0;
 
       if (s.aligned && !wasAligned) {
         s.lockFlash = 1.0;
-        state.statusToast = `${s.label} Optical Lock Confirmed (${s.targetDeg.toFixed(1)}°)`;
+        state.statusToast = s.perfectAligned
+          ? `${s.label} Perfect Calibration! (${s.targetDeg.toFixed(1)}°)`
+          : `${s.label} Optical Lock Confirmed (${s.targetDeg.toFixed(1)}°)`;
         state.statusToastTimer = 2.0;
         statusDirty = true;
-      } else if (wasAligned !== s.aligned || wasNear !== s.nearAligned || wasInvalid !== s.invalidAngle) {
+      } else if (
+        wasAligned !== s.aligned ||
+        wasNear !== s.nearAligned ||
+        wasInvalid !== s.invalidAngle ||
+        (s.id === state.activeScopeId && prevPct !== s.calibrationPct)
+      ) {
         statusDirty = true;
       }
 
@@ -2197,14 +2212,32 @@
           ? `${s.label} (LOCKED: V1 FIRST)`
           : !unlocked
             ? `${s.label} (LOCKED)`
-            : s.aligned
-              ? `${s.label} ✓ (${s.angleDeg.toFixed(1)}°)`
-              : s.nearAligned
-                ? `${s.label} ${s.angleDeg.toFixed(1)}° • NEAR LOCK`
-                : s.invalidAngle
-                  ? `${s.label} ${s.angleDeg.toFixed(1)}° • OFF-AXIS`
-                  : `${isSelected ? `[${s.id}] ` : ""}${s.label} ${s.angleDeg.toFixed(1)}° → ${s.targetDeg.toFixed(1)}°`;
+            : s.perfectAligned
+              ? `${s.label} ✦ PERFECT (${s.angleDeg.toFixed(1)}°)`
+              : s.aligned
+                ? `${s.label} ✓ (${s.angleDeg.toFixed(1)}°)`
+                : s.nearAligned
+                  ? `${s.label} ${s.angleDeg.toFixed(1)}° • NEAR LOCK`
+                  : s.invalidAngle
+                    ? `${s.label} ${s.angleDeg.toFixed(1)}° • OFF-AXIS`
+                    : `${isSelected ? `[${s.id}] ` : ""}${s.label} ${s.angleDeg.toFixed(1)}° → ${s.targetDeg.toFixed(1)}°`;
       ctx.fillText(badge, s.x, s.y - 46);
+
+      // Calibration precision bar under active unlocked scope
+      if (isSelected && unlocked) {
+        const barW = 54;
+        const pct = (s.calibrationPct || 0) / 100;
+        ctx.fillStyle = "rgba(18, 14, 10, 0.85)";
+        ctx.fillRect(s.x - barW / 2, s.y - 39, barW, 4);
+        ctx.fillStyle = s.aligned
+          ? "#38e4d8"
+          : s.nearAligned
+            ? "#a6f06e"
+            : s.invalidAngle
+              ? "#f05d4e"
+              : "#ffd166";
+        ctx.fillRect(s.x - barW / 2, s.y - 39, barW * pct, 4);
+      }
     }
   }
 
