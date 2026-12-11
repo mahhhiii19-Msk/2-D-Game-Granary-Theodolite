@@ -37,15 +37,16 @@
     chasmFallY: 685
   });
 
-  // Extension hooks reserved for Phases 9–20
+  // Extension hooks reserved for Phases 10–20
   const PHASE_REGISTRY = Object.freeze({
-    currentPhase: 9,
+    currentPhase: 10,
     totalPlannedPhases: 20,
     modules: {
       physics: true,
       optics: true,
       augerObstacles: true,
       augerCycleSystem: true,
+      hopperTrafficRouting: true,
       hudAndScreens: true,
       multiLevelData: true,
       environmentEffects: true,
@@ -240,9 +241,9 @@
       ],
       hoppers: [
         { id: "hopper-3a", kind: "clogged", x: 175, y: 478, w: 58, h: 62, purged: false, purgeProgress: 0, label: "West Maze Auger" },
-        { id: "hopper-3b", kind: "cycling", x: 635, y: 486, w: 54, h: 54, purged: true, moveRangeX: 52, moveSpeed: 1.7, cyclePeriod: 3.8, warningDuration: 1.0, activeDuration: 1.5, phaseOffset: 0.4, label: "Center Patrol #3B" },
-        { id: "hopper-3c", kind: "cycling", x: 645, y: 346, w: 54, h: 54, purged: true, cyclePeriod: 4.2, warningDuration: 1.1, activeDuration: 1.4, phaseOffset: 2.1, label: "Upper Route #3C" },
-        { id: "hopper-3d", kind: "cycling", x: 1055, y: 486, w: 54, h: 54, purged: true, cyclePeriod: 3.6, warningDuration: 1.0, activeDuration: 1.4, phaseOffset: 1.2, label: "East Gate #3D" }
+        { id: "hopper-3b", kind: "cycling", pattern: "pendulum", x: 635, y: 486, w: 54, h: 54, purged: true, moveRangeX: 56, moveSpeed: 1.8, cyclePeriod: 3.8, warningDuration: 1.0, activeDuration: 1.5, phaseOffset: 0.4, label: "Center Patrol #3B" },
+        { id: "hopper-3c", kind: "cycling", pattern: "burst", x: 645, y: 346, w: 54, h: 54, purged: true, moveRangeX: 38, moveSpeed: 1.4, cyclePeriod: 3.5, warningDuration: 1.0, activeDuration: 1.3, phaseOffset: 2.1, label: "Upper Route #3C" },
+        { id: "hopper-3d", kind: "cycling", pattern: "standard", x: 1055, y: 486, w: 54, h: 54, purged: true, cyclePeriod: 3.6, warningDuration: 1.0, activeDuration: 1.4, phaseOffset: 1.2, label: "East Gate #3D" }
       ],
       scopes: [
         { id: "A", label: "Scope A", x: 145, y: 410, angleDeg: -14, targetDeg: 16.5, toleranceDeg: 2.8, minDeg: -60, maxDeg: 60, range: 360, requiresHopperClear: true },
@@ -664,22 +665,31 @@
     }
     ui.hudObjective.textContent = objectiveText;
 
-    // Update HUD hopper status
+    // Update HUD hopper status with live cycle countdown
     const cloggedCount = state.hoppers.filter((h) => h.kind !== "cycling" && !h.purged).length;
-    const activeCycling = state.hoppers.some((h) => h.kind === "cycling" && h.cycleState === "ACTIVE");
-    const warningCycling = state.hoppers.some((h) => h.kind === "cycling" && h.cycleState === "WARNING");
+    const cyclingHoppers = state.hoppers.filter((h) => h.kind === "cycling");
+    const activeHopper = cyclingHoppers.find((h) => h.cycleState === "ACTIVE");
+    const warningHopper = cyclingHoppers.find((h) => h.cycleState === "WARNING");
+    const safeHopper = cyclingHoppers[0];
+
     ui.hudHopperStatus.className = "hud-value";
-    if (activeCycling) {
-      ui.hudHopperStatus.textContent = "ACTIVE HAZARD";
+    if (activeHopper) {
+      const rem = (activeHopper.cycleRemaining || 0).toFixed(1);
+      ui.hudHopperStatus.textContent = `ACTIVE (${rem}s)`;
       ui.hudHopperStatus.classList.add("status-danger");
-    } else if (warningCycling) {
-      ui.hudHopperStatus.textContent = "SPINNING UP";
+    } else if (warningHopper) {
+      const rem = (warningHopper.cycleRemaining || 0).toFixed(1);
+      ui.hudHopperStatus.textContent = `WARN (${rem}s)`;
       ui.hudHopperStatus.classList.add("status-ready");
     } else if (cloggedCount > 0) {
       ui.hudHopperStatus.textContent = `${cloggedCount} CLOGGED`;
       ui.hudHopperStatus.classList.add("status-ready");
+    } else if (safeHopper) {
+      const rem = (safeHopper.cycleRemaining || 0).toFixed(1);
+      ui.hudHopperStatus.textContent = `SAFE (${rem}s)`;
+      ui.hudHopperStatus.classList.add("status-clear");
     } else {
-      ui.hudHopperStatus.textContent = "SAFE WINDOW";
+      ui.hudHopperStatus.textContent = "ALL CLEAR";
       ui.hudHopperStatus.classList.add("status-clear");
     }
 
@@ -1387,11 +1397,20 @@
 
       const t = (state.elapsedTime + (h.phaseOffset || 0)) % period;
       let nextState = "SAFE";
+      let phaseRemaining = safeDur - t;
+      let phaseRatio = t / safeDur;
       if (t >= safeDur && t < safeDur + warnDur) {
         nextState = "WARNING";
+        phaseRemaining = safeDur + warnDur - t;
+        phaseRatio = (t - safeDur) / warnDur;
       } else if (t >= safeDur + warnDur) {
         nextState = "ACTIVE";
+        phaseRemaining = period - t;
+        phaseRatio = (t - safeDur - warnDur) / actDur;
       }
+
+      h.cycleRemaining = Math.max(0, phaseRemaining);
+      h.cycleRatio = Math.max(0, Math.min(1, phaseRatio));
 
       if (h.cycleState !== nextState) {
         h.cycleState = nextState;
@@ -1403,11 +1422,21 @@
       h.screwPhase = ((h.screwPhase || 0) + spinSpeed * dt) % 14;
 
       if (h.moveRangeX) {
-        h.x = h.baseX + Math.sin(state.elapsedTime * (h.moveSpeed || 1.5)) * h.moveRangeX;
+        const mult = h.pattern === "pendulum" ? 1 : 0.85;
+        h.x = h.baseX + Math.sin(state.elapsedTime * (h.moveSpeed || 1.5) * mult) * h.moveRangeX;
       }
     }
 
-    if (hopperDirty) updateHUD();
+    if (hopperDirty || cyclingTimerTick(state.elapsedTime)) updateHUD();
+  }
+
+  let lastHudTick = 0;
+  function cyclingTimerTick(elapsed) {
+    if (elapsed - lastHudTick >= 0.2) {
+      lastHudTick = elapsed;
+      return state.hoppers.some((h) => h.kind === "cycling");
+    }
+    return false;
   }
 
   function update(dt) {
@@ -1825,6 +1854,18 @@
         const isWarn = h.cycleState === "WARNING";
         const dist = distance(p.x + p.w / 2, p.y + p.h / 2, h.x + h.w / 2, h.y + h.h / 2);
 
+        // Patrol danger/safe zone floor strip
+        if (h.moveRangeX) {
+          const trackLeft = h.baseX - h.moveRangeX;
+          const trackRight = h.baseX + h.moveRangeX + h.w;
+          ctx.fillStyle = isActive
+            ? "rgba(240, 93, 78, 0.28)"
+            : isWarn
+              ? "rgba(255, 209, 102, 0.22)"
+              : "rgba(88, 214, 141, 0.16)";
+          ctx.fillRect(trackLeft, h.y + h.h - 4, trackRight - trackLeft, 4);
+        }
+
         if (isActive) {
           ctx.translate(Math.sin(state.animTime * 55) * 1.4, 0);
         }
@@ -1858,6 +1899,14 @@
         }
         ctx.restore();
 
+        // Mini cycle progress bar inside hopper footer
+        const barW = h.w - 12;
+        const ratio = Math.max(0, Math.min(1, h.cycleRatio || 0));
+        ctx.fillStyle = "#110d09";
+        ctx.fillRect(h.x + 6, h.y + h.h - 9, barW, 4);
+        ctx.fillStyle = isActive ? "#f05d4e" : isWarn ? "#ffd166" : "#58d68d";
+        ctx.fillRect(h.x + 6, h.y + h.h - 9, barW * (1 - ratio), 4);
+
         // Warning / status beacon on top
         const blink = 0.5 + 0.5 * Math.sin(state.animTime * (isWarn ? 16 : 9));
         ctx.fillStyle = isActive
@@ -1870,17 +1919,18 @@
         ctx.fill();
 
         // Proximity & cycle status label
+        const rem = (h.cycleRemaining || 0).toFixed(1);
         ctx.font = "700 11px Segoe UI, sans-serif";
         ctx.textAlign = "center";
         if (isActive) {
           ctx.fillStyle = "#ff7a6b";
-          ctx.fillText(dist <= 150 ? "⚠ ACTIVE AUGER!" : "ACTIVE", h.x + h.w / 2, h.y - 10);
+          ctx.fillText(dist <= 150 ? `⚠ ACTIVE (${rem}s)` : `ACTIVE ${rem}s`, h.x + h.w / 2, h.y - 10);
         } else if (isWarn) {
           ctx.fillStyle = "#ffd166";
-          ctx.fillText(dist <= 150 ? "⚠ SPINNING UP" : "WARNING", h.x + h.w / 2, h.y - 10);
+          ctx.fillText(dist <= 150 ? `⚠ WARN (${rem}s)` : `WARN ${rem}s`, h.x + h.w / 2, h.y - 10);
         } else {
           ctx.fillStyle = "#58d68d";
-          ctx.fillText("SAFE", h.x + h.w / 2, h.y - 10);
+          ctx.fillText(`SAFE ${rem}s`, h.x + h.w / 2, h.y - 10);
         }
       } else if (!h.purged) {
         // Subtle jam vibration when clogged
@@ -2471,6 +2521,36 @@
     }
   }
 
+  function drawRouteIndicators() {
+    for (const v of state.viaducts) {
+      const midX = (v.x1 + v.x2) / 2;
+      const midY = v.y;
+      ctx.save();
+      if (!v.active) {
+        // Disconnected route dashed guide
+        ctx.setLineDash([6, 8]);
+        ctx.strokeStyle = "rgba(240, 93, 78, 0.32)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(v.x1, midY + 7);
+        ctx.lineTo(v.x2, midY + 7);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = "rgba(240, 93, 78, 0.75)";
+        ctx.font = "700 10px Segoe UI, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("DISCONNECTED", midX, midY - 6);
+      } else {
+        ctx.fillStyle = "rgba(56, 228, 216, 0.85)";
+        ctx.font = "700 10px Segoe UI, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("ROUTE LINKED ✓", midX, midY - 10);
+      }
+      ctx.restore();
+    }
+  }
+
   function render() {
     ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
     drawBackground();
@@ -2478,6 +2558,7 @@
     drawPlatforms();
     drawHoppers();
     drawSyncLinks();
+    drawRouteIndicators();
     drawViaduct();
     drawScopes();
     drawBeacon();
