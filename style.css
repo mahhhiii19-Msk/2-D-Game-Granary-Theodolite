@@ -45,8 +45,9 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  padding: 8px 14px;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 7px 12px;
   background: linear-gradient(180deg, #272017 0%, #191510 100%);
   border: 1px solid var(--border-brass);
   border-radius: 8px;
@@ -56,7 +57,7 @@ body {
 .hud-group {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
 }
 
 .hud-badge,
@@ -64,7 +65,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 4px 10px;
+  padding: 4px 8px;
   background: rgba(12, 10, 8, 0.55);
   border: 1px solid var(--border-subtle);
   border-radius: 6px;

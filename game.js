@@ -37,9 +37,9 @@
     chasmFallY: 685
   });
 
-  // Extension hooks reserved for Phases 19–20
+  // Complete 20-Phase Architecture Registry
   const PHASE_REGISTRY = Object.freeze({
-    currentPhase: 19,
+    currentPhase: 20,
     totalPlannedPhases: 20,
     modules: {
       physics: true,
@@ -64,9 +64,76 @@
       grandGrainCrossingLevel5: true,
       grandMasterPuzzle: true,
       hopperBarrierIntegration: true,
-      finalTheodoliteTrial: true
+      finalTheodoliteTrial: true,
+      audioAndPolish: true
     }
   });
+
+  // Lightweight Web Audio API Synthesizer (zero external assets)
+  const AudioEngine = (() => {
+    let ctxAudio = null;
+    let enabled = true;
+
+    function ensureContext() {
+      if (!enabled) return null;
+      if (!ctxAudio && (window.AudioContext || window.webkitAudioContext)) {
+        const Ctor = window.AudioContext || window.webkitAudioContext;
+        ctxAudio = new Ctor();
+      }
+      if (ctxAudio && ctxAudio.state === "suspended") {
+        ctxAudio.resume().catch(() => {});
+      }
+      return ctxAudio;
+    }
+
+    function tone(freq, duration, type = "sine", gainVal = 0.08, delay = 0) {
+      const ac = ensureContext();
+      if (!ac) return;
+      const now = ac.currentTime + delay;
+      const osc = ac.createOscillator();
+      const gain = ac.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(gainVal, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      osc.connect(gain);
+      gain.connect(ac.destination);
+      osc.start(now);
+      osc.stop(now + duration + 0.02);
+    }
+
+    return {
+      isEnabled: () => enabled,
+      toggle: () => {
+        enabled = !enabled;
+        return enabled;
+      },
+      playLock: () => {
+        tone(660, 0.11, "triangle", 0.07, 0);
+        tone(880, 0.14, "triangle", 0.07, 0.06);
+      },
+      playViaduct: () => {
+        tone(440, 0.18, "sine", 0.08, 0);
+        tone(554.37, 0.2, "sine", 0.08, 0.06);
+        tone(659.25, 0.28, "triangle", 0.09, 0.12);
+      },
+      playPurge: () => {
+        tone(220, 0.14, "sawtooth", 0.06, 0);
+        tone(330, 0.12, "triangle", 0.06, 0.07);
+      },
+      playWin: () => {
+        tone(523.25, 0.15, "triangle", 0.08, 0);
+        tone(659.25, 0.15, "triangle", 0.08, 0.09);
+        tone(783.99, 0.18, "triangle", 0.09, 0.18);
+        tone(1046.5, 0.35, "sine", 0.1, 0.27);
+      },
+      playGameOver: () => {
+        tone(240, 0.22, "sawtooth", 0.07, 0);
+        tone(150, 0.32, "sawtooth", 0.08, 0.14);
+      }
+    };
+  })();
 
   // =========================================================================
   // 2. FIVE SEPARATE LEVEL CONFIGURATIONS (Level 1 Tutorial + Levels 2–5)
@@ -392,6 +459,7 @@
     winObjectives: document.getElementById("win-objectives"),
     gameoverReason: document.getElementById("gameover-reason"),
     btnStartGame: document.getElementById("btn-start-game"),
+    btnSound: document.getElementById("btn-sound"),
     btnResetOptics: document.getElementById("btn-reset-optics"),
     btnPauseHud: document.getElementById("btn-pause-hud"),
     btnRestartHud: document.getElementById("btn-restart-hud"),
@@ -451,7 +519,8 @@
       draggingScopeId: null
     },
     statusToast: "",
-    statusToastTimer: 0
+    statusToastTimer: 0,
+    transitionAlpha: 0
   };
 
   // =========================================================================
@@ -568,6 +637,7 @@
     };
     state.masterStage = 1;
     state.masterFinalUnlocked = false;
+    state.transitionAlpha = 1.0;
     state.particles = createGrainParticles();
     state.statusToast = cfg.isTutorial
       ? "Level 1 – Silo Training: Align Scope A to 0.0° to begin!"
@@ -592,6 +662,7 @@
     if (newMode === GAME_STATES.PAUSED) {
       ui.pauseLevelInfo.textContent = `Sector ${cfg.id}: ${cfg.name}`;
     } else if (newMode === GAME_STATES.WIN) {
+      AudioEngine.playWin();
       state.unlockedLevel = Math.max(
         state.unlockedLevel,
         Math.min(LEVEL_CONFIGS.length, state.levelIndex + 2)
@@ -611,6 +682,7 @@
           ? `Next: Level ${cfg.id + 1}`
           : "Replay from Level 1";
     } else if (newMode === GAME_STATES.GAME_OVER && reasonText) {
+      AudioEngine.playGameOver();
       ui.gameoverReason.textContent = reasonText;
       const hasProgress =
         state.objectives.hopperPurged ||
@@ -1002,6 +1074,7 @@
       if (nearPlayer || (clickedHopper && distance(pcx, pcy, hcx, hcy) <= 220)) {
         h.purged = true;
         h.purgeProgress = 1;
+        AudioEngine.playPurge();
         state.objectives.hopperPurged = state.hoppers.every((item) => item.purged);
         state.statusToast = `${h.label} purged! Scope B unlocked.`;
         state.statusToastTimer = 2.6;
@@ -1077,6 +1150,12 @@
       if (state.mode === GAME_STATES.PLAYING) {
         e.preventDefault();
       }
+    }
+
+    if (key === "m") {
+      const on = AudioEngine.toggle();
+      ui.btnSound.innerHTML = `Sound: ${on ? "ON" : "OFF"} <kbd>M</kbd>`;
+      return;
     }
 
     if (key === "r" && state.mode !== GAME_STATES.START) {
@@ -1195,6 +1274,11 @@
   ui.btnStartGame.addEventListener("click", () => {
     loadLevel(state.selectedStartLevel);
     setGameMode(GAME_STATES.PLAYING);
+  });
+
+  ui.btnSound.addEventListener("click", () => {
+    const on = AudioEngine.toggle();
+    ui.btnSound.innerHTML = `Sound: ${on ? "ON" : "OFF"} <kbd>M</kbd>`;
   });
 
   ui.btnResetOptics.addEventListener("click", () => {
@@ -1443,6 +1527,7 @@
 
       if (s.aligned && !wasAligned) {
         s.lockFlash = 1.0;
+        AudioEngine.playLock();
         state.statusToast = s.perfectAligned
           ? `${s.label} Perfect Calibration! (${s.targetDeg.toFixed(1)}°)`
           : `${s.label} Optical Lock Confirmed (${s.targetDeg.toFixed(1)}°)`;
@@ -1620,6 +1705,7 @@
         v.connectAnim = Math.min(1, v.connectAnim + dt * 2.4);
         if (!wasVActive) {
           v.connectAnim = 0.05;
+          AudioEngine.playViaduct();
           if (cfg.grandFinale && v.id === "v1" && state.masterStage === 1) {
             state.masterStage = 2;
             state.statusToast = "Master Stage 1/3 Complete! Cross V1 to Central Skywalk.";
@@ -1707,6 +1793,9 @@
 
   function update(dt) {
     state.animTime += dt;
+    if (state.transitionAlpha > 0) {
+      state.transitionAlpha = Math.max(0, state.transitionAlpha - dt * 2.8);
+    }
     updateParticles(dt);
 
     if (state.statusToastTimer > 0) {
@@ -3079,6 +3168,12 @@
     drawVignette();
     drawTutorialCard();
     drawToast();
+    if (state.transitionAlpha > 0) {
+      ctx.save();
+      ctx.fillStyle = `rgba(10, 8, 6, ${state.transitionAlpha})`;
+      ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+      ctx.restore();
+    }
   }
 
   // =========================================================================
