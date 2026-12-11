@@ -37,9 +37,9 @@
     chasmFallY: 685
   });
 
-  // Extension hooks reserved for Phases 5–20
+  // Extension hooks reserved for Phases 6–20
   const PHASE_REGISTRY = Object.freeze({
-    currentPhase: 5,
+    currentPhase: 6,
     totalPlannedPhases: 20,
     modules: {
       physics: true,
@@ -50,7 +50,8 @@
       multiLevelData: true,
       environmentEffects: true,
       viaductAlignment: true,
-      siloTrainingLevel1: true
+      siloTrainingLevel1: true,
+      precisionAlignment: true
     }
   });
 
@@ -72,18 +73,21 @@
         {
           label: "1/3: Align Scope A to 0.0° (Horizontal Calibration)",
           requiresHopper: false,
+          toleranceDeg: 5.0,
           targets: { A: 0 },
           completionToast: "Objective 1/3 Complete! Purge the auger hopper & align Stage 2."
         },
         {
           label: "2/3: Purge Auger Hopper & align Scope A (+18°) & B (-12°)",
           requiresHopper: true,
+          toleranceDeg: 4.0,
           targets: { A: 18, B: -12 },
           completionToast: "Objective 2/3 Complete! Finalize the main Laser Viaduct."
         },
         {
           label: "3/3: Lock Viaduct (A +17.5°, B 0.0°) & cross to Beacon",
           requiresHopper: true,
+          toleranceDeg: 3.2,
           targets: { A: 17.5, B: 0 },
           isFinalViaduct: true
         }
@@ -174,6 +178,22 @@
       tutorialHints: [
         "Purge the auger hopper, align Scope A & B across the central shaft, and reach the beacon."
       ],
+      alignmentStages: [
+        {
+          label: "1/2: Calibrate Scope A (-5.0°) to Relay",
+          requiresHopper: false,
+          toleranceDeg: 3.8,
+          targets: { A: -5 },
+          completionToast: "Stage 1/2 Complete! Purge Auger #2A & lock final viaduct."
+        },
+        {
+          label: "2/2: Purge Auger & Lock Viaduct (A +11.0°, B -9.5°)",
+          requiresHopper: true,
+          toleranceDeg: 3.0,
+          targets: { A: 11, B: -9.5 },
+          isFinalViaduct: true
+        }
+      ],
       playerStart: { x: 90, y: 512 },
       platforms: [
         { id: "w-base", x: 40, y: 560, w: 430, h: 160, style: "terrace" },
@@ -202,6 +222,22 @@
       isTutorial: false,
       tutorialHints: [
         "Clear the hopper jam and synchronize both scopes to bridge the central shaft."
+      ],
+      alignmentStages: [
+        {
+          label: "1/2: Calibrate Scope A (+6.0°) to Shaft Relay",
+          requiresHopper: false,
+          toleranceDeg: 3.4,
+          targets: { A: 6 },
+          completionToast: "Stage 1/2 Complete! Purge Auger #3A & lock central viaduct."
+        },
+        {
+          label: "2/2: Purge Auger & Lock Viaduct (A +18.0°, B 0.0°)",
+          requiresHopper: true,
+          toleranceDeg: 2.8,
+          targets: { A: 18, B: 0 },
+          isFinalViaduct: true
+        }
       ],
       playerStart: { x: 85, y: 452 },
       platforms: [
@@ -232,6 +268,22 @@
       tutorialHints: [
         "Purge the foundry auger and align both theodolites to stabilize the viaduct."
       ],
+      alignmentStages: [
+        {
+          label: "1/2: Calibrate Scope A (+8.0°) over Foundry",
+          requiresHopper: false,
+          toleranceDeg: 3.0,
+          targets: { A: 8 },
+          completionToast: "Stage 1/2 Complete! Purge Foundry Auger & lock viaduct."
+        },
+        {
+          label: "2/2: Purge Auger & Lock Viaduct (A +18.0°, B -2.0°)",
+          requiresHopper: true,
+          toleranceDeg: 2.5,
+          targets: { A: 18, B: -2 },
+          isFinalViaduct: true
+        }
+      ],
       playerStart: { x: 95, y: 512 },
       platforms: [
         { id: "w-deck", x: 40, y: 560, w: 460, h: 160, style: "terrace" },
@@ -260,6 +312,22 @@
       isTutorial: false,
       tutorialHints: [
         "Clear the spire hopper and align the long-span laser viaduct."
+      ],
+      alignmentStages: [
+        {
+          label: "1/2: Calibrate Scope A (+10.0°) for Long-Span",
+          requiresHopper: false,
+          toleranceDeg: 2.6,
+          targets: { A: 10 },
+          completionToast: "Stage 1/2 Complete! Purge Spire Auger & lock precision viaduct."
+        },
+        {
+          label: "2/2: Purge Auger & Lock Viaduct (A +19.0°, B 0.0°)",
+          requiresHopper: true,
+          toleranceDeg: 2.2,
+          targets: { A: 19, B: 0 },
+          isFinalViaduct: true
+        }
       ],
       playerStart: { x: 80, y: 492 },
       platforms: [
@@ -296,6 +364,7 @@
     hudObjective: document.getElementById("hud-objective"),
     hudProgressText: document.getElementById("hud-progress-text"),
     hudProgressFill: document.getElementById("hud-progress-fill"),
+    hudAngleReadout: document.getElementById("hud-angle-readout"),
     hudHopperStatus: document.getElementById("hud-hopper-status"),
     hudStatus: document.getElementById("hud-status"),
     footerHint: document.getElementById("footer-hint"),
@@ -424,8 +493,13 @@
         initialStage && initialStage.targets[s.id] !== undefined
           ? initialStage.targets[s.id]
           : s.targetDeg,
+      toleranceDeg:
+        initialStage && initialStage.toleranceDeg
+          ? initialStage.toleranceDeg
+          : PHYSICS.alignToleranceDeg,
       stageRequired: initialStage ? initialStage.targets[s.id] !== undefined : true,
       aligned: false,
+      nearAligned: false,
       invalidAngle: false,
       lockFlash: 0
     }));
@@ -543,6 +617,23 @@
       ui.hudHopperStatus.classList.add("status-clear");
     }
 
+    // Update HUD active scope angle & target readout
+    const activeScope = state.scopes.find((s) => s.id === state.activeScopeId);
+    if (activeScope) {
+      ui.hudAngleReadout.className = "hud-value";
+      if (activeScope.stageRequired === false) {
+        ui.hudAngleReadout.textContent = `${activeScope.id}: STANDBY`;
+        ui.hudAngleReadout.classList.add("status-ready");
+      } else {
+        const tol = activeScope.toleranceDeg || PHYSICS.alignToleranceDeg;
+        ui.hudAngleReadout.textContent = `${activeScope.id}: ${activeScope.angleDeg.toFixed(1)}° / ${activeScope.targetDeg.toFixed(1)}° (±${tol.toFixed(1)}°)`;
+        if (activeScope.aligned) ui.hudAngleReadout.classList.add("status-clear");
+        else if (activeScope.nearAligned) ui.hudAngleReadout.classList.add("status-ready");
+        else if (activeScope.invalidAngle) ui.hudAngleReadout.classList.add("status-danger");
+        else ui.hudAngleReadout.classList.add("status-active");
+      }
+    }
+
     ui.hudStatus.className = "hud-value";
     if (state.mode === GAME_STATES.GAME_OVER) {
       ui.hudStatus.textContent = "RIG LOST";
@@ -556,6 +647,9 @@
     } else if (state.viaductActive) {
       ui.hudStatus.textContent = "VIADUCT LOCKED";
       ui.hudStatus.classList.add("status-clear");
+    } else if (requiredScopes.some((s) => s.nearAligned) && !anyInvalid) {
+      ui.hudStatus.textContent = `SCOPE ${state.activeScopeId} • NEAR LOCK`;
+      ui.hudStatus.classList.add("status-ready");
     } else if (anyInvalid && (!hasStages || state.alignmentStageIndex === 0 || state.objectives.hopperPurged)) {
       ui.hudStatus.textContent = `SCOPE ${state.activeScopeId} • OFF-AXIS`;
       ui.hudStatus.classList.add("status-danger");
@@ -699,16 +793,28 @@
 
   function resetScopeAngles() {
     const cfg = LEVEL_CONFIGS[state.levelIndex];
+    state.alignmentStageIndex = 0;
+    const initialStage = cfg.alignmentStages ? cfg.alignmentStages[0] : null;
     state.scopes.forEach((s, i) => {
       s.angleDeg = cfg.scopes[i].angleDeg;
+      s.targetDeg =
+        initialStage && initialStage.targets[s.id] !== undefined
+          ? initialStage.targets[s.id]
+          : cfg.scopes[i].targetDeg;
+      s.toleranceDeg =
+        initialStage && initialStage.toleranceDeg
+          ? initialStage.toleranceDeg
+          : PHYSICS.alignToleranceDeg;
+      s.stageRequired = initialStage ? initialStage.targets[s.id] !== undefined : true;
       s.aligned = false;
+      s.nearAligned = false;
       s.invalidAngle = false;
       s.lockFlash = 0;
     });
     state.viaductActive = false;
     state.viaductConnectAnim = 0;
     state.objectives.viaductAligned = false;
-    state.statusToast = "Theodolite optics reset to initial calibration.";
+    state.statusToast = "Alignment sequence reset to Stage 1.";
     state.statusToastTimer = 2.2;
     updateHUD();
   }
@@ -1013,34 +1119,41 @@
 
       if (s.stageRequired === false) {
         s.aligned = false;
+        s.nearAligned = false;
         s.invalidAngle = false;
         continue;
       }
 
       const unlocked = !s.requiresHopperClear || state.objectives.hopperPurged;
+      const tol = s.toleranceDeg || PHYSICS.alignToleranceDeg;
+      const snapTol = Math.min(PHYSICS.snapToleranceDeg, tol * 0.45);
       const diff = Math.abs(s.angleDeg - s.targetDeg);
-      if (unlocked && diff <= PHYSICS.snapToleranceDeg && !state.mouse.down) {
+      if (unlocked && diff <= snapTol && !state.mouse.down) {
         s.angleDeg = s.targetDeg;
       }
 
       const wasAligned = s.aligned;
+      const wasNear = s.nearAligned;
       const wasInvalid = s.invalidAngle;
-      s.aligned = unlocked && Math.abs(s.angleDeg - s.targetDeg) <= PHYSICS.alignToleranceDeg;
-      s.invalidAngle = unlocked && !s.aligned && Math.abs(s.angleDeg - s.targetDeg) > 15;
+      const finalDiff = Math.abs(s.angleDeg - s.targetDeg);
+
+      s.aligned = unlocked && finalDiff <= tol;
+      s.nearAligned = unlocked && !s.aligned && finalDiff <= tol * 2.4;
+      s.invalidAngle = unlocked && !s.aligned && !s.nearAligned && finalDiff > 15;
 
       if (s.aligned && !wasAligned) {
         s.lockFlash = 1.0;
         state.statusToast = `${s.label} Optical Lock Confirmed (${s.targetDeg.toFixed(1)}°)`;
         state.statusToastTimer = 2.0;
         statusDirty = true;
-      } else if (wasAligned !== s.aligned || wasInvalid !== s.invalidAngle) {
+      } else if (wasAligned !== s.aligned || wasNear !== s.nearAligned || wasInvalid !== s.invalidAngle) {
         statusDirty = true;
       }
 
       if (!s.aligned) allAligned = false;
     }
 
-    // Advance multi-stage alignment objectives (Level 1 Silo Training)
+    // Advance multi-stage alignment objectives in strict sequence
     if (hasStages && currentStage && !currentStage.isFinalViaduct) {
       const hopperOk = !currentStage.requiresHopper || state.objectives.hopperPurged;
       if (hopperOk && allAligned) {
@@ -1049,11 +1162,13 @@
         for (const s of state.scopes) {
           if (nextStage && nextStage.targets[s.id] !== undefined) {
             s.targetDeg = nextStage.targets[s.id];
+            s.toleranceDeg = nextStage.toleranceDeg || PHYSICS.alignToleranceDeg;
             s.stageRequired = true;
           } else {
             s.stageRequired = false;
           }
           s.aligned = false;
+          s.nearAligned = false;
           s.invalidAngle = false;
         }
         state.statusToast = currentStage.completionToast || "Objective Complete!";
@@ -1697,7 +1812,8 @@
       if (unlocked && (isSelected || !s.aligned)) {
         const minRad = (s.minDeg * Math.PI) / 180;
         const maxRad = (s.maxDeg * Math.PI) / 180;
-        const tolRad = (PHYSICS.alignToleranceDeg * Math.PI) / 180;
+        const tol = s.toleranceDeg || PHYSICS.alignToleranceDeg;
+        const tolRad = (tol * Math.PI) / 180;
         const targetRad = (s.targetDeg * Math.PI) / 180;
 
         ctx.save();
@@ -1708,7 +1824,11 @@
         ctx.stroke();
 
         // Valid target angle sweet-spot arc
-        ctx.strokeStyle = s.aligned ? "rgba(56, 228, 216, 0.85)" : "rgba(88, 214, 141, 0.65)";
+        ctx.strokeStyle = s.aligned
+          ? "rgba(56, 228, 216, 0.9)"
+          : s.nearAligned
+            ? "rgba(166, 240, 110, 0.85)"
+            : "rgba(88, 214, 141, 0.65)";
         ctx.lineWidth = 4;
         ctx.beginPath();
         ctx.arc(originX, originY, 34, targetRad - tolRad, targetRad + tolRad);
@@ -1740,7 +1860,7 @@
         ctx.restore();
       }
 
-      // Visible optical sight line (valid = cyan, adjusting = amber, invalid/off-axis = dashed red-orange)
+      // Visible optical sight line (valid = cyan, near = lime-gold, adjusting = amber, invalid = dashed red)
       if (unlocked) {
         const rad = (s.angleDeg * Math.PI) / 180;
         const ex = originX + Math.cos(rad) * s.range;
@@ -1750,6 +1870,9 @@
         if (s.aligned) {
           ctx.strokeStyle = "rgba(56, 228, 216, 0.95)";
           ctx.lineWidth = 3.5;
+        } else if (s.nearAligned) {
+          ctx.strokeStyle = "rgba(166, 240, 110, 0.9)";
+          ctx.lineWidth = 3;
         } else if (s.invalidAngle) {
           ctx.setLineDash([8, 6]);
           ctx.strokeStyle = "rgba(240, 93, 78, 0.82)";
@@ -1765,8 +1888,24 @@
         ctx.stroke();
         ctx.setLineDash([]);
 
+        // Near-correct pulsing ring
+        if (s.nearAligned) {
+          const nearPulse = 0.5 + 0.5 * Math.sin(state.animTime * 10);
+          ctx.strokeStyle = `rgba(166, 240, 110, ${0.4 + nearPulse * 0.5})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(ex, ey, 10, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
         // Sight reticle tip
-        ctx.fillStyle = s.aligned ? "#38e4d8" : s.invalidAngle ? "#f05d4e" : "#ffd166";
+        ctx.fillStyle = s.aligned
+          ? "#38e4d8"
+          : s.nearAligned
+            ? "#a6f06e"
+            : s.invalidAngle
+              ? "#f05d4e"
+              : "#ffd166";
         ctx.beginPath();
         ctx.arc(ex, ey, s.aligned ? 5 : 4.5, 0, Math.PI * 2);
         ctx.fill();
@@ -1799,20 +1938,24 @@
       ctx.textAlign = "center";
       ctx.fillStyle = s.aligned
         ? "#58d68d"
-        : s.invalidAngle
-          ? "#f05d4e"
-          : isSelected
-            ? "#ffd166"
-            : "#b09f82";
+        : s.nearAligned
+          ? "#a6f06e"
+          : s.invalidAngle
+            ? "#f05d4e"
+            : isSelected
+              ? "#ffd166"
+              : "#b09f82";
       const badge = s.stageRequired === false
         ? `${s.label} (STANDBY)`
         : !unlocked
           ? `${s.label} (LOCKED)`
           : s.aligned
             ? `${s.label} ✓ (${s.angleDeg.toFixed(1)}°)`
-            : s.invalidAngle
-              ? `${s.label} ${s.angleDeg.toFixed(1)}° • OFF-AXIS`
-              : `${isSelected ? `[${s.id}] ` : ""}${s.label} ${s.angleDeg.toFixed(1)}° → ${s.targetDeg.toFixed(1)}°`;
+            : s.nearAligned
+              ? `${s.label} ${s.angleDeg.toFixed(1)}° • NEAR LOCK`
+              : s.invalidAngle
+                ? `${s.label} ${s.angleDeg.toFixed(1)}° • OFF-AXIS`
+                : `${isSelected ? `[${s.id}] ` : ""}${s.label} ${s.angleDeg.toFixed(1)}° → ${s.targetDeg.toFixed(1)}°`;
       ctx.fillText(badge, s.x, s.y - 46);
     }
   }
@@ -1988,32 +2131,66 @@
 
   function drawTutorialCard() {
     const cfg = LEVEL_CONFIGS[state.levelIndex];
-    if (!cfg || !cfg.isTutorial || state.mode !== GAME_STATES.PLAYING) return;
+    if (!cfg || state.mode !== GAME_STATES.PLAYING) return;
 
-    const stage = cfg.alignmentStages && cfg.alignmentStages[state.alignmentStageIndex];
-    const title = `LEVEL 1 – SILO TRAINING (${Math.min(3, state.alignmentStageIndex + 1)}/3)`;
-    const line1 = stage ? stage.label : "Cross the Laser Viaduct to the East Survey Beacon";
-    const line2 = "Controls: A/D Move • Space Jump • E Purge • 1/2 Select Scope • Q/E or Mouse Aim";
+    const stages = cfg.alignmentStages || [];
+    const stage = stages[state.alignmentStageIndex];
+    const totalSteps = stages.length || 1;
+    const cardH = cfg.isTutorial ? 74 : 52;
 
     ctx.save();
-    ctx.fillStyle = "rgba(18, 14, 10, 0.82)";
+    ctx.fillStyle = "rgba(18, 14, 10, 0.84)";
     ctx.strokeStyle = "rgba(240, 168, 48, 0.55)";
     ctx.lineWidth = 1.5;
-    ctx.fillRect(20, 62, 520, 66);
-    ctx.strokeRect(20, 62, 520, 66);
+    ctx.fillRect(20, 62, 535, cardH);
+    ctx.strokeRect(20, 62, 535, cardH);
+
+    // Alignment sequence progress pips
+    for (let i = 0; i < totalSteps; i++) {
+      const pipX = 435 + i * 32;
+      const pipY = 76;
+      const done = i < state.alignmentStageIndex || state.viaductActive;
+      const active = i === state.alignmentStageIndex && !state.viaductActive;
+      ctx.fillStyle = done ? "#58d68d" : active ? "#ffd166" : "#2f261c";
+      ctx.beginPath();
+      ctx.arc(pipX, pipY, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#8c6b3b";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.fillStyle = done || active ? "#120e0a" : "#b09f82";
+      ctx.font = "700 10px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(done ? "✓" : String(i + 1), pipX, pipY + 3.5);
+    }
 
     ctx.textAlign = "left";
     ctx.fillStyle = "#ffd166";
     ctx.font = "700 12px Segoe UI, sans-serif";
-    ctx.fillText(title, 32, 82);
+    const header = cfg.isTutorial
+      ? `LEVEL 1 – SILO TRAINING (${Math.min(totalSteps, state.alignmentStageIndex + 1)}/${totalSteps})`
+      : `LEVEL ${cfg.id} – ${cfg.name.toUpperCase()} (${Math.min(totalSteps, state.alignmentStageIndex + 1)}/${totalSteps})`;
+    ctx.fillText(header, 32, 81);
 
     ctx.fillStyle = "#f4ead5";
     ctx.font = "600 12px Segoe UI, sans-serif";
+    const line1 = state.viaductActive
+      ? "Laser Viaduct Locked! Cross to the East Survey Beacon."
+      : stage
+        ? stage.label
+        : "Align Scope A & Scope B to form the Laser Viaduct.";
     ctx.fillText(line1, 32, 100);
 
-    ctx.fillStyle = "#b09f82";
-    ctx.font = "500 11px Segoe UI, sans-serif";
-    ctx.fillText(line2, 32, 118);
+    if (cfg.isTutorial) {
+      ctx.fillStyle = "#b09f82";
+      ctx.font = "500 11px Segoe UI, sans-serif";
+      ctx.fillText(
+        "Controls: A/D Move • Space Jump • E Purge • 1/2 Scope • Q/E or Mouse Aim • X Reset Optics",
+        32,
+        122
+      );
+    }
     ctx.restore();
   }
 
