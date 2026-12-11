@@ -37,9 +37,9 @@
     chasmFallY: 685
   });
 
-  // Extension hooks reserved for Phases 12–20
+  // Extension hooks reserved for Phases 13–20
   const PHASE_REGISTRY = Object.freeze({
-    currentPhase: 12,
+    currentPhase: 13,
     totalPlannedPhases: 20,
     modules: {
       physics: true,
@@ -57,7 +57,8 @@
       dualLaneSync: true,
       hopperMazeLevel3: true,
       laserViaductNetwork: true,
-      sightCalibration: true
+      sightCalibration: true,
+      chromaticElevatorsLevel4: true
     }
   });
 
@@ -261,48 +262,49 @@
     },
     {
       id: 4,
-      name: "East Auger Foundry",
-      subtitle: "Prepared Sector 4: Industrial foundry deck with steep optical angle.",
+      name: "Chromatic Elevators",
+      subtitle: "Level 4 – Chromatic Elevators: Lower red, amber & cyan barriers via precision calibration.",
       isTutorial: false,
+      chromaticLevel: true,
+      chromaticLighting: true,
       tutorialHints: [
-        "Purge the foundry auger and align both theodolites to stabilize the viaduct."
+        "1) Purge #4A (Red)  2) Align A&B -> V1 (Amber)  3) Reach Center Loft  4) Align C&D -> V2 (Cyan)  5) Beacon!"
       ],
-      alignmentStages: [
-        {
-          label: "1/2: Calibrate Scope A (+8.0°) over Foundry",
-          requiresHopper: false,
-          toleranceDeg: 3.0,
-          targets: { A: 8 },
-          completionToast: "Stage 1/2 Complete! Purge Foundry Auger & lock viaduct."
-        },
-        {
-          label: "2/2: Purge Auger & Lock Viaduct (A +18.0°, B -2.0°)",
-          requiresHopper: true,
-          toleranceDeg: 2.5,
-          targets: { A: 18, B: -2 },
-          isFinalViaduct: true
-        }
-      ],
-      playerStart: { x: 95, y: 512 },
+      playerStart: { x: 85, y: 512 },
       platforms: [
-        { id: "w-deck", x: 40, y: 560, w: 460, h: 160, style: "terrace" },
-        { id: "w-loft", x: 95, y: 430, w: 220, h: 26, style: "catwalk" },
-        { id: "w-step", x: 305, y: 495, w: 70, h: 22, style: "step" },
-        { id: "e-deck", x: 880, y: 550, w: 360, h: 170, style: "terrace" }
+        { id: "w-base", x: 40, y: 560, w: 300, h: 160, style: "terrace" },
+        { id: "w-step", x: 185, y: 495, w: 70, h: 20, style: "step" },
+        { id: "w-upper", x: 65, y: 425, w: 185, h: 24, style: "catwalk" },
+        { id: "c-deck", x: 530, y: 560, w: 300, h: 160, style: "terrace" },
+        { id: "c-step", x: 545, y: 490, w: 70, h: 20, style: "step" },
+        { id: "c-loft", x: 565, y: 415, w: 230, h: 24, style: "catwalk" },
+        { id: "e-spire", x: 1010, y: 560, w: 230, h: 160, style: "terrace" }
       ],
       chasms: [
-        { x: 500, y: 550, w: 380, h: 170, label: "FOUNDRY PIT" }
+        { x: 340, y: 560, w: 190, h: 160, label: "RED-AMBER CHASM" },
+        { x: 830, y: 560, w: 180, h: 160, label: "CYAN CHASM" }
+      ],
+      barriers: [
+        { id: "bar-red", color: "red", label: "RED BARRIER", x: 285, y: 470, w: 18, h: 90, unlockedByHopper: "hopper-4a" },
+        { id: "bar-amber", color: "amber", label: "AMBER BARRIER", x: 540, y: 470, w: 18, h: 90, unlockedByViaduct: "v1" },
+        { id: "bar-cyan", color: "cyan", label: "CYAN BARRIER", x: 1020, y: 470, w: 18, h: 90, unlockedByViaduct: "v2" }
       ],
       hoppers: [
-        { id: "hopper-4a", kind: "clogged", x: 380, y: 498, w: 62, h: 62, purged: false, purgeProgress: 0, label: "Foundry Auger" },
-        { id: "hopper-4b", kind: "cycling", x: 985, y: 496, w: 56, h: 54, purged: true, cyclePeriod: 4.0, warningDuration: 1.0, activeDuration: 1.7, phaseOffset: 2.0, label: "Foundry #4B" }
+        { id: "hopper-4a", kind: "clogged", x: 165, y: 498, w: 58, h: 62, purged: false, purgeProgress: 0, label: "Chromatic Auger #4A" },
+        { id: "hopper-4b", kind: "cycling", pattern: "pendulum", x: 675, y: 506, w: 54, h: 54, purged: true, moveRangeX: 52, moveSpeed: 1.8, cyclePeriod: 3.6, warningDuration: 1.0, activeDuration: 1.4, phaseOffset: 0.4, label: "Amber Patrol #4B" },
+        { id: "hopper-4c", kind: "cycling", pattern: "burst", x: 1070, y: 506, w: 54, h: 54, purged: true, cyclePeriod: 3.4, warningDuration: 0.9, activeDuration: 1.4, phaseOffset: 1.5, label: "Cyan Gate #4C" }
       ],
       scopes: [
-        { id: "A", label: "Scope A", x: 200, y: 430, angleDeg: -24, targetDeg: 18, minDeg: -65, maxDeg: 65, range: 430, requiresHopperClear: false },
-        { id: "B", label: "Scope B", x: 470, y: 560, angleDeg: -20, targetDeg: -2, minDeg: -60, maxDeg: 45, range: 430, requiresHopperClear: true }
+        { id: "A", label: "Scope A", x: 145, y: 425, angleDeg: -16, targetDeg: 17.5, toleranceDeg: 2.5, minDeg: -60, maxDeg: 60, range: 370, requiresHopperClear: true },
+        { id: "B", label: "Scope B", x: 315, y: 560, angleDeg: 22, targetDeg: -3.0, toleranceDeg: 2.5, minDeg: -60, maxDeg: 55, range: 240, requiresHopperClear: true },
+        { id: "C", label: "Scope C", x: 650, y: 415, angleDeg: -22, targetDeg: 16.0, toleranceDeg: 2.4, minDeg: -60, maxDeg: 60, range: 360, requiresHopperClear: true, dependsOnViaduct: "v1" },
+        { id: "D", label: "Scope D", x: 805, y: 560, angleDeg: -28, targetDeg: 2.0, toleranceDeg: 2.4, minDeg: -60, maxDeg: 55, range: 230, requiresHopperClear: true, dependsOnViaduct: "v1" }
       ],
-      viaduct: { x1: 498, x2: 882, y: 548, thickness: 14, receiverX: 885, receiverY: 525 },
-      beacon: { x: 1145, y: 478, w: 48, h: 72 }
+      viaducts: [
+        { id: "v1", label: "Amber Viaduct (V1)", x1: 338, x2: 532, y: 556, thickness: 14, requiredScopes: ["A", "B"] },
+        { id: "v2", label: "Cyan Viaduct (V2)", x1: 828, x2: 1012, y: 556, thickness: 14, requiredScopes: ["C", "D"], dependsOn: "v1" }
+      ],
+      beacon: { x: 1160, y: 488, w: 48, h: 72 }
     },
     {
       id: 5,
@@ -406,11 +408,13 @@
     objectives: {
       hopperPurged: false,
       viaductAligned: false,
+      centerLoftReached: false,
       beaconReached: false
     },
     player: null,
     platforms: [],
     chasms: [],
+    barriers: [],
     hoppers: [],
     scopes: [],
     viaduct: null,
@@ -485,12 +489,17 @@
     state.objectives = {
       hopperPurged: false,
       viaductAligned: false,
+      centerLoftReached: false,
       beaconReached: false
     };
 
     state.player = createPlayer(cfg.playerStart);
     state.platforms = cfg.platforms.map((p) => ({ ...p }));
     state.chasms = cfg.chasms.map((c) => ({ ...c }));
+    state.barriers = (cfg.barriers || []).map((b) => ({
+      ...b,
+      active: true
+    }));
     state.hoppers = cfg.hoppers.map((h) => ({
       ...h,
       baseX: h.x,
@@ -597,6 +606,13 @@
       completedCount =
         state.viaducts.filter((v) => v.active).length +
         state.targets.filter((t) => t.reached).length;
+    } else if (cfg.chromaticLevel) {
+      totalCount = 5;
+      completedCount =
+        (state.objectives.hopperPurged ? 1 : 0) +
+        state.viaducts.filter((v) => v.active).length +
+        (state.objectives.centerLoftReached ? 1 : 0) +
+        (state.objectives.beaconReached ? 1 : 0);
     } else if (cfg.chainedMaze) {
       totalCount = 4;
       completedCount =
@@ -632,6 +648,22 @@
       const uStr = upperT && upperT.reached ? "Upper ✓" : upperV && upperV.active ? "Upper: Cross!" : "Upper: Align A&B";
       const lStr = lowerT && lowerT.reached ? "Lower ✓" : lowerV && lowerV.active ? "Lower: Cross!" : "Lower: Purge & C&D";
       objectiveText = `${uStr} | ${lStr}`;
+    } else if (cfg.chromaticLevel) {
+      const v1 = state.viaducts[0];
+      const v2 = state.viaducts[1];
+      if (!state.objectives.hopperPurged) {
+        objectiveText = "1/5: Purge Chromatic Auger #4A (Lowers Red Barrier)";
+      } else if (v1 && !v1.active) {
+        objectiveText = "2/5: Align Scope A & B for V1 (Lowers Amber Barrier)";
+      } else if (!state.objectives.centerLoftReached) {
+        objectiveText = "3/5: Cross V1 & reach Center Loft (Scope C)";
+      } else if (v2 && !v2.active) {
+        objectiveText = "4/5: Align Scope C & D for V2 (Lowers Cyan Barrier)";
+      } else if (!state.objectives.beaconReached) {
+        objectiveText = "5/5: Cross V2 & pass Cyan Gate #4C to Beacon!";
+      } else {
+        objectiveText = "All 5 Chromatic Elevator objectives complete!";
+      }
     } else if (cfg.chainedMaze) {
       const v1 = state.viaducts[0];
       const v2 = state.viaducts[1];
@@ -809,6 +841,18 @@
           w: v.x2 - v.x1,
           h: v.thickness,
           style: "viaduct"
+        });
+      }
+    }
+    for (const barrier of state.barriers) {
+      if (barrier.active) {
+        solids.push({
+          id: barrier.id,
+          x: barrier.x,
+          y: barrier.y,
+          w: barrier.w,
+          h: barrier.h,
+          style: "barrier"
         });
       }
     }
@@ -1194,6 +1238,17 @@
       }
     }
 
+    // Level 4 Chromatic Elevators: Center Loft objective check (Objective 3/5)
+    const cfg = LEVEL_CONFIGS[state.levelIndex];
+    if (cfg && cfg.chromaticLevel && !state.objectives.centerLoftReached) {
+      if (p.x >= 555 && p.x <= 810 && p.y <= 430) {
+        state.objectives.centerLoftReached = true;
+        state.statusToast = "Objective 3/5 Complete! Align Scope C & D for Cyan Viaduct.";
+        state.statusToastTimer = 2.8;
+        updateHUD();
+      }
+    }
+
     // Multi-target / Beacon goal check -> Win when all targets reached
     for (const t of state.targets) {
       if (!t.reached && rectsOverlap(p, t)) {
@@ -1412,6 +1467,28 @@
     if (state.viaducts[0]) {
       state.viaductPower = state.viaducts[0].power;
       state.viaductConnectAnim = state.viaducts[0].connectAnim;
+    }
+
+    // Update chromatic barriers
+    for (const b of state.barriers) {
+      let shouldUnlock = false;
+      if (b.unlockedByHopper) {
+        const h = state.hoppers.find((item) => item.id === b.unlockedByHopper);
+        if (h && h.purged) shouldUnlock = true;
+      }
+      if (b.unlockedByViaduct) {
+        const v = state.viaducts.find((item) => item.id === b.unlockedByViaduct);
+        if (v && v.active) shouldUnlock = true;
+      }
+      if (b.active && shouldUnlock) {
+        b.active = false;
+        state.statusToast = `${b.label} Lowered! Path cleared.`;
+        state.statusToastTimer = 2.4;
+        statusDirty = true;
+      } else if (!b.active && !shouldUnlock && b.unlockedByViaduct) {
+        b.active = true;
+        statusDirty = true;
+      }
     }
 
     if (statusDirty) updateHUD();
@@ -1707,15 +1784,23 @@
       }
     }
 
-    // Volumetric amber industrial pendant lamps (subtle sway + flicker)
+    // Volumetric industrial pendant lamps (subtle sway + flicker; chromatic in Level 4)
+    const cfg = LEVEL_CONFIGS[state.levelIndex];
     const lampXs = [195, 535, 895, 1145];
+    const chromaticColors = [
+      { cone: "240, 93, 78", bulb: "#ff7a6b" },
+      { cone: "255, 204, 108", bulb: "#ffd166" },
+      { cone: "56, 228, 216", bulb: "#38e4d8" },
+      { cone: "255, 204, 108", bulb: "#ffd166" }
+    ];
     for (let i = 0; i < lampXs.length; i++) {
       const lx = lampXs[i];
       const sway = Math.sin(state.animTime * 1.1 + i * 1.4) * 4;
       const flicker = 0.94 + Math.sin(state.animTime * 13 + i * 3) * 0.04;
+      const cSpec = cfg && cfg.chromaticLighting ? chromaticColors[i] : chromaticColors[1];
       const cone = ctx.createRadialGradient(lx + sway * 0.4, 55, 8, lx + sway, 270, 275);
-      cone.addColorStop(0, `rgba(255, 204, 108, ${0.22 * flicker})`);
-      cone.addColorStop(1, "rgba(255, 180, 70, 0)");
+      cone.addColorStop(0, `rgba(${cSpec.cone}, ${0.22 * flicker})`);
+      cone.addColorStop(1, `rgba(${cSpec.cone}, 0)`);
       ctx.fillStyle = cone;
       ctx.beginPath();
       ctx.moveTo(lx - 18, 46);
@@ -1735,7 +1820,7 @@
 
       ctx.fillStyle = "#3f3122";
       ctx.fillRect(lx - 18, 38, 36, 10);
-      ctx.fillStyle = "#ffd166";
+      ctx.fillStyle = cSpec.bulb;
       ctx.beginPath();
       ctx.arc(lx, 49, 7, 0, Math.PI);
       ctx.fill();
@@ -2440,10 +2525,12 @@
     const stage = stages[state.alignmentStageIndex];
     const totalSteps = cfg.dualLane
       ? state.viaducts.length
-      : cfg.chainedMaze
-        ? 4
-        : stages.length || 1;
-    const cardH = cfg.isTutorial || cfg.dualLane || cfg.chainedMaze ? 74 : 52;
+      : cfg.chromaticLevel
+        ? 5
+        : cfg.chainedMaze
+          ? 4
+          : stages.length || 1;
+    const cardH = cfg.isTutorial || cfg.dualLane || cfg.chainedMaze || cfg.chromaticLevel ? 74 : 52;
 
     ctx.save();
     ctx.fillStyle = "rgba(18, 14, 10, 0.84)";
@@ -2454,24 +2541,36 @@
 
     // Alignment sequence / lane progress pips
     for (let i = 0; i < totalSteps; i++) {
-      const pipX = 435 + i * 32;
+      const pipX = 385 + i * 30;
       const pipY = 76;
       const done = cfg.dualLane
         ? Boolean(state.viaducts[i] && state.viaducts[i].active)
-        : cfg.chainedMaze
+        : cfg.chromaticLevel
           ? i === 0
             ? state.objectives.hopperPurged
             : i === 1
               ? Boolean(state.viaducts[0] && state.viaducts[0].active)
               : i === 2
-                ? Boolean(state.viaducts[1] && state.viaducts[1].active)
-                : state.objectives.beaconReached
-          : i < state.alignmentStageIndex || state.viaductActive;
+                ? state.objectives.centerLoftReached
+                : i === 3
+                  ? Boolean(state.viaducts[1] && state.viaducts[1].active)
+                  : state.objectives.beaconReached
+          : cfg.chainedMaze
+            ? i === 0
+              ? state.objectives.hopperPurged
+              : i === 1
+                ? Boolean(state.viaducts[0] && state.viaducts[0].active)
+                : i === 2
+                  ? Boolean(state.viaducts[1] && state.viaducts[1].active)
+                  : state.objectives.beaconReached
+            : i < state.alignmentStageIndex || state.viaductActive;
       const active = cfg.dualLane
         ? !done
-        : cfg.chainedMaze
-          ? !done && (i === 0 || (i === 1 && state.objectives.hopperPurged) || (i === 2 && Boolean(state.viaducts[0] && state.viaducts[0].active)) || (i === 3 && Boolean(state.viaducts[1] && state.viaducts[1].active)))
-          : i === state.alignmentStageIndex && !state.viaductActive;
+        : cfg.chromaticLevel
+          ? !done && (i === 0 || (i === 1 && state.objectives.hopperPurged) || (i === 2 && Boolean(state.viaducts[0] && state.viaducts[0].active)) || (i === 3 && state.objectives.centerLoftReached) || (i === 4 && Boolean(state.viaducts[1] && state.viaducts[1].active)))
+          : cfg.chainedMaze
+            ? !done && (i === 0 || (i === 1 && state.objectives.hopperPurged) || (i === 2 && Boolean(state.viaducts[0] && state.viaducts[0].active)) || (i === 3 && Boolean(state.viaducts[1] && state.viaducts[1].active)))
+            : i === state.alignmentStageIndex && !state.viaductActive;
       ctx.fillStyle = done ? "#58d68d" : active ? "#ffd166" : "#2f261c";
       ctx.beginPath();
       ctx.arc(pipX, pipY, 9, 0, Math.PI * 2);
@@ -2495,13 +2594,15 @@
         ? `LEVEL 2 – SPLIT LANE CHALLENGE`
         : cfg.chainedMaze
           ? `LEVEL 3 – HOPPER MAZE`
-          : `LEVEL ${cfg.id} – ${cfg.name.toUpperCase()} (${Math.min(totalSteps, state.alignmentStageIndex + 1)}/${totalSteps})`;
+          : cfg.chromaticLevel
+            ? `LEVEL 4 – CHROMATIC ELEVATORS`
+            : `LEVEL ${cfg.id} – ${cfg.name.toUpperCase()} (${Math.min(totalSteps, state.alignmentStageIndex + 1)}/${totalSteps})`;
     ctx.fillText(header, 32, 81);
 
     ctx.fillStyle = "#f4ead5";
     ctx.font = "600 12px Segoe UI, sans-serif";
     let line1 = "";
-    if (cfg.dualLane || cfg.chainedMaze) {
+    if (cfg.dualLane || cfg.chainedMaze || cfg.chromaticLevel) {
       const scopeBadges = state.scopes
         .map((s) => `${s.id}:${s.aligned ? "✓" : "○"}`)
         .join("  ");
@@ -2550,6 +2651,14 @@
       ctx.font = "500 11px Segoe UI, sans-serif";
       ctx.fillText(
         "1) Purge Auger  2) Align A&B -> V1  3) Align C&D -> V2 (Upper/Lower maze)  4) Beacon",
+        32,
+        122
+      );
+    } else if (cfg.chromaticLevel) {
+      ctx.fillStyle = "#b09f82";
+      ctx.font = "500 11px Segoe UI, sans-serif";
+      ctx.fillText(
+        "1) Red: Purge #4A  2) Amber: A&B->V1  3) Center Loft  4) Cyan: C&D->V2  5) Beacon",
         32,
         122
       );
@@ -2637,11 +2746,52 @@
     }
   }
 
+  function drawBarriers() {
+    const palette = {
+      red: { stroke: "#f05d4e", fill: "rgba(240, 93, 78, 0.28)", text: "#ff8c80" },
+      amber: { stroke: "#f0a830", fill: "rgba(240, 168, 48, 0.28)", text: "#ffd166" },
+      cyan: { stroke: "#38e4d8", fill: "rgba(56, 228, 216, 0.28)", text: "#8ef7ef" }
+    };
+    for (const b of state.barriers) {
+      const pal = palette[b.color] || palette.amber;
+      ctx.save();
+      if (b.active) {
+        ctx.shadowColor = pal.stroke;
+        ctx.shadowBlur = 12;
+        ctx.fillStyle = pal.fill;
+        ctx.fillRect(b.x, b.y, b.w, b.h);
+        ctx.strokeStyle = pal.stroke;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(b.x, b.y, b.w, b.h);
+
+        // Animated horizontal laser grid bars
+        const offset = (state.animTime * 28) % 14;
+        for (let gy = b.y + offset; gy < b.y + b.h; gy += 14) {
+          ctx.beginPath();
+          ctx.moveTo(b.x + 2, gy);
+          ctx.lineTo(b.x + b.w - 2, gy);
+          ctx.stroke();
+        }
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = pal.text;
+        ctx.font = "700 10px Segoe UI, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(b.label, b.x + b.w / 2, b.y - 8);
+      } else {
+        ctx.globalAlpha = 0.28;
+        ctx.fillStyle = "#2b251e";
+        ctx.fillRect(b.x, b.y + b.h - 10, b.w, 10);
+      }
+      ctx.restore();
+    }
+  }
+
   function render() {
     ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
     drawBackground();
     drawChasms();
     drawPlatforms();
+    drawBarriers();
     drawHoppers();
     drawSyncLinks();
     drawRouteIndicators();
