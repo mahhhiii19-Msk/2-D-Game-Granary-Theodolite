@@ -37,9 +37,9 @@
     chasmFallY: 685
   });
 
-  // Extension hooks reserved for Phases 18–20
+  // Extension hooks reserved for Phases 19–20
   const PHASE_REGISTRY = Object.freeze({
-    currentPhase: 18,
+    currentPhase: 19,
     totalPlannedPhases: 20,
     modules: {
       physics: true,
@@ -63,7 +63,8 @@
       dualTargetTiming: true,
       grandGrainCrossingLevel5: true,
       grandMasterPuzzle: true,
-      hopperBarrierIntegration: true
+      hopperBarrierIntegration: true,
+      finalTheodoliteTrial: true
     }
   });
 
@@ -318,6 +319,7 @@
       subtitle: "Level 5 – Grand Grain Crossing: Master chromatic barriers, moving hoppers & dual viaducts.",
       isTutorial: false,
       grandFinale: true,
+      finalTrial: true,
       chromaticLighting: true,
       dualTargetTiming: true,
       tutorialHints: [
@@ -736,10 +738,11 @@
       if (state.objectives.beaconReached) {
         objectiveText = "All 3 Silo Training objectives complete!";
       } else if (cfg.grandFinale && state.masterFinalUnlocked) {
-      ui.hudStatus.textContent = "MASTER 3/3 • CROSS!";
+      ui.hudStatus.textContent = "TRIAL 3/3 • FINALE!";
       ui.hudStatus.classList.add("status-clear");
     } else if (cfg.grandFinale) {
-      ui.hudStatus.textContent = `MASTER ${state.masterStage || 1}/3 (${alignedCount}/${requiredScopes.length})`;
+      const remainingObj = Math.max(0, totalCount - completedCount);
+      ui.hudStatus.textContent = `TRIAL ${state.masterStage || 1}/3 • ${remainingObj} LEFT`;
       ui.hudStatus.classList.add("status-active");
     } else if (state.viaductActive) {
         objectiveText = "3/3: Viaduct Locked! Cross to the East Survey Beacon";
@@ -853,10 +856,11 @@
       ui.hudStatus.textContent = `SYNC: ${state.sync.windowTimer.toFixed(1)}s`;
       ui.hudStatus.classList.add(state.sync.windowTimer < 5 ? "status-danger" : "status-ready");
     } else if (cfg.grandFinale && state.masterFinalUnlocked) {
-      ui.hudStatus.textContent = "MASTER 3/3 • CROSS!";
+      ui.hudStatus.textContent = "TRIAL 3/3 • FINALE!";
       ui.hudStatus.classList.add("status-clear");
     } else if (cfg.grandFinale) {
-      ui.hudStatus.textContent = `MASTER ${state.masterStage || 1}/3 (${alignedCount}/${requiredScopes.length})`;
+      const remainingObj = Math.max(0, totalCount - completedCount);
+      ui.hudStatus.textContent = `TRIAL ${state.masterStage || 1}/3 • ${remainingObj} LEFT`;
       ui.hudStatus.classList.add("status-active");
     } else if (state.viaductActive) {
       ui.hudStatus.textContent = cfg.dualLane ? "DUAL-SYNCED ✓" : "VIADUCT LOCKED";
@@ -1977,6 +1981,24 @@
       ctx.beginPath();
       ctx.arc(lx, 49, 7, 0, Math.PI);
       ctx.fill();
+    }
+
+    // Final Trial overhead optical relay beams
+    if (cfg && cfg.finalTrial) {
+      ctx.save();
+      ctx.setLineDash([12, 10]);
+      ctx.lineDashOffset = -state.animTime * 40;
+      ctx.strokeStyle = state.masterFinalUnlocked
+        ? "rgba(56, 228, 216, 0.35)"
+        : "rgba(255, 209, 102, 0.22)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(195, 49);
+      ctx.lineTo(535, 110);
+      ctx.lineTo(895, 49);
+      ctx.lineTo(1145, 110);
+      ctx.stroke();
+      ctx.restore();
     }
 
     // Drifting grain dust motes
