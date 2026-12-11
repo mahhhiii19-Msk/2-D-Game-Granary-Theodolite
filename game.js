@@ -37,9 +37,9 @@
     chasmFallY: 685
   });
 
-  // Extension hooks reserved for Phases 17–20
+  // Extension hooks reserved for Phases 18–20
   const PHASE_REGISTRY = Object.freeze({
-    currentPhase: 17,
+    currentPhase: 18,
     totalPlannedPhases: 20,
     modules: {
       physics: true,
@@ -62,7 +62,8 @@
       barrierCycleSystem: true,
       dualTargetTiming: true,
       grandGrainCrossingLevel5: true,
-      grandMasterPuzzle: true
+      grandMasterPuzzle: true,
+      hopperBarrierIntegration: true
     }
   });
 
@@ -398,6 +399,7 @@
     btnNextLevel: document.getElementById("btn-next-level"),
     btnReplayWin: document.getElementById("btn-replay-win"),
     btnMenuWin: document.getElementById("btn-menu-win"),
+    btnRetryStage: document.getElementById("btn-retry-stage"),
     btnRetry: document.getElementById("btn-retry"),
     btnMenuGameOver: document.getElementById("btn-menu-gameover")
   };
@@ -608,6 +610,14 @@
           : "Replay from Level 1";
     } else if (newMode === GAME_STATES.GAME_OVER && reasonText) {
       ui.gameoverReason.textContent = reasonText;
+      const hasProgress =
+        state.objectives.hopperPurged ||
+        state.alignmentStageIndex > 0 ||
+        (state.masterStage && state.masterStage > 1) ||
+        state.objectives.centerLoftReached;
+      if (ui.btnRetryStage) {
+        ui.btnRetryStage.style.display = hasProgress ? "inline-block" : "none";
+      }
     }
 
     updateHUD();
@@ -1217,6 +1227,16 @@
     setGameMode(GAME_STATES.PLAYING);
   });
   ui.btnMenuWin.addEventListener("click", () => setGameMode(GAME_STATES.START));
+
+  function retryCurrentStage() {
+    const cfg = LEVEL_CONFIGS[state.levelIndex];
+    state.player = createPlayer(cfg.playerStart);
+    setGameMode(GAME_STATES.PLAYING);
+    state.statusToast = "Stage Retried — Completed objectives & optics preserved!";
+    state.statusToastTimer = 2.8;
+  }
+
+  ui.btnRetryStage.addEventListener("click", retryCurrentStage);
 
   ui.btnRetry.addEventListener("click", () => {
     loadLevel(state.levelIndex);
@@ -2899,9 +2919,10 @@
       const depBlocked =
         v.dependsOn &&
         !state.viaducts.some((dep) => dep.id === v.dependsOn && dep.active);
-      const barrierBlocked = state.barriers.some(
+      const blockingBarrier = state.barriers.find(
         (b) => b.blocksViaduct === v.id && b.active
       );
+      const barrierBlocked = !state.masterFinalUnlocked && Boolean(blockingBarrier);
       ctx.save();
       if (!v.active) {
         // Disconnected route dashed guide
@@ -2919,11 +2940,15 @@
         ctx.fillStyle = depBlocked || barrierBlocked ? "rgba(240, 93, 78, 0.85)" : "rgba(240, 168, 48, 0.82)";
         ctx.font = "700 10px Segoe UI, sans-serif";
         ctx.textAlign = "center";
+        const gateWait =
+          blockingBarrier && blockingBarrier.cycling
+            ? ` (${(blockingBarrier.cycleRemaining || 0).toFixed(1)}s)`
+            : "";
         ctx.fillText(
           depBlocked
             ? "LOCKED (CONNECT V1 FIRST)"
             : barrierBlocked
-              ? "BLOCKED BY CYCLE GATE"
+              ? `BLOCKED BY GATE${gateWait}`
               : "DISCONNECTED",
           midX,
           midY - 6
@@ -2997,6 +3022,15 @@
         ctx.font = "700 10px Segoe UI, sans-serif";
         ctx.textAlign = "center";
         ctx.fillText(`${b.cycleState} ${rem}s`, b.x + b.w / 2, b.y - 8);
+
+        // Transition countdown progress bar
+        const barW = 40;
+        const barX = b.x + b.w / 2 - barW / 2;
+        const barY = b.y - 34;
+        ctx.fillStyle = "rgba(18, 14, 10, 0.85)";
+        ctx.fillRect(barX, barY, barW, 4);
+        ctx.fillStyle = pal.stroke;
+        ctx.fillRect(barX, barY, barW * (1 - (b.cycleRatio || 0)), 4);
       } else if (b.active) {
         ctx.fillStyle = pal.text;
         ctx.font = "700 10px Segoe UI, sans-serif";
