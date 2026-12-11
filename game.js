@@ -37,9 +37,9 @@
     chasmFallY: 685
   });
 
-  // Extension hooks reserved for Phases 3–20
+  // Extension hooks reserved for Phases 4–20
   const PHASE_REGISTRY = Object.freeze({
-    currentPhase: 3,
+    currentPhase: 4,
     totalPlannedPhases: 20,
     modules: {
       physics: true,
@@ -48,7 +48,8 @@
       hudAndScreens: true,
       multiLevelData: true,
       environmentEffects: true,
-      viaductAlignment: true
+      viaductAlignment: true,
+      siloTrainingLevel1: true
     }
   });
 
@@ -58,13 +59,33 @@
   const LEVEL_CONFIGS = [
     {
       id: 1,
-      name: "West Silo Tutorial",
-      subtitle: "Phase 1 Tutorial: Purge the auger, align twin scopes, and cross the chasm.",
+      name: "Silo Training",
+      subtitle: "Level 1 – Silo Training: Complete 3 optical alignment objectives and cross the chasm.",
       isTutorial: true,
       tutorialHints: [
-        "1. Walk to the Clogged Auger Hopper (A/D) and press E or Click it to purge.",
-        "2. Press 1 & 2 (or Click a Scope) and aim both sight lines at the target markers.",
-        "3. Cross the glowing Laser Viaduct to reach the East Survey Beacon!"
+        "Objective 1/3: Select Scope A (1 or Click) and align it horizontally to 0.0° (Q/E, Mouse Drag, or Wheel).",
+        "Objective 2/3: Walk to the Auger Hopper (A/D) & press E to purge, then align Scope A (+18°) & Scope B (-12°).",
+        "Objective 3/3: Align Scope A (+17.5°) & Scope B (0.0°) to lock the Laser Viaduct, then cross to the Beacon!"
+      ],
+      alignmentStages: [
+        {
+          label: "1/3: Align Scope A to 0.0° (Horizontal Calibration)",
+          requiresHopper: false,
+          targets: { A: 0 },
+          completionToast: "Objective 1/3 Complete! Purge the auger hopper & align Stage 2."
+        },
+        {
+          label: "2/3: Purge Auger Hopper & align Scope A (+18°) & B (-12°)",
+          requiresHopper: true,
+          targets: { A: 18, B: -12 },
+          completionToast: "Objective 2/3 Complete! Finalize the main Laser Viaduct."
+        },
+        {
+          label: "3/3: Lock Viaduct (A +17.5°, B 0.0°) & cross to Beacon",
+          requiresHopper: true,
+          targets: { A: 17.5, B: 0 },
+          isFinalViaduct: true
+        }
       ],
       playerStart: { x: 95, y: 492 },
       platforms: [
@@ -284,7 +305,9 @@
   const state = {
     mode: GAME_STATES.START,
     selectedStartLevel: 0,
+    unlockedLevel: 1,
     levelIndex: 0,
+    alignmentStageIndex: 0,
     elapsedTime: 0,
     animTime: 0,
     activeScopeId: "A",
@@ -353,6 +376,7 @@
     const cfg = LEVEL_CONFIGS[safeIndex];
 
     state.levelIndex = safeIndex;
+    state.alignmentStageIndex = 0;
     state.elapsedTime = 0;
     state.activeScopeId = "A";
     state.viaductActive = false;
@@ -368,8 +392,14 @@
     state.platforms = cfg.platforms.map((p) => ({ ...p }));
     state.chasms = cfg.chasms.map((c) => ({ ...c }));
     state.hoppers = cfg.hoppers.map((h) => ({ ...h }));
+    const initialStage = cfg.alignmentStages ? cfg.alignmentStages[0] : null;
     state.scopes = cfg.scopes.map((s) => ({
       ...s,
+      targetDeg:
+        initialStage && initialStage.targets[s.id] !== undefined
+          ? initialStage.targets[s.id]
+          : s.targetDeg,
+      stageRequired: initialStage ? initialStage.targets[s.id] !== undefined : true,
       aligned: false,
       invalidAngle: false,
       lockFlash: 0
@@ -378,7 +408,7 @@
     state.beacon = { ...cfg.beacon };
     state.particles = createGrainParticles();
     state.statusToast = cfg.isTutorial
-      ? "Tutorial Ready: Purge the hopper, align Scope A & B, cross the viaduct."
+      ? "Level 1 – Silo Training: Align Scope A to 0.0° to begin!"
       : `Sector ${cfg.id} Loaded`;
     state.statusToastTimer = 3.5;
 
@@ -400,16 +430,21 @@
     if (newMode === GAME_STATES.PAUSED) {
       ui.pauseLevelInfo.textContent = `Sector ${cfg.id}: ${cfg.name}`;
     } else if (newMode === GAME_STATES.WIN) {
+      state.unlockedLevel = Math.max(
+        state.unlockedLevel,
+        Math.min(LEVEL_CONFIGS.length, state.levelIndex + 2)
+      );
+      buildLevelSelectButtons();
       ui.winTime.textContent = `${state.elapsedTime.toFixed(1)}s`;
       ui.winObjectives.textContent = "3 / 3";
       ui.winSummary.textContent =
         state.levelIndex < LEVEL_CONFIGS.length - 1
-          ? `Sector ${cfg.id} (${cfg.name}) cleared! Proceed to Sector ${cfg.id + 1}.`
+          ? `Level ${cfg.id} – ${cfg.name} cleared! Level ${cfg.id + 1} unlocked.`
           : "All 5 Granary Sectors cleared! Theodolite network calibrated.";
       ui.btnNextLevel.textContent =
         state.levelIndex < LEVEL_CONFIGS.length - 1
-          ? `Next: Sector ${cfg.id + 1}`
-          : "Replay from Sector 1";
+          ? `Next: Level ${cfg.id + 1}`
+          : "Replay from Level 1";
     } else if (newMode === GAME_STATES.GAME_OVER && reasonText) {
       ui.gameoverReason.textContent = reasonText;
     }
@@ -419,28 +454,48 @@
 
   function updateHUD() {
     const cfg = LEVEL_CONFIGS[state.levelIndex];
-    const completedCount =
-      (state.objectives.hopperPurged ? 1 : 0) +
-      (state.objectives.viaductAligned ? 1 : 0) +
-      (state.objectives.beaconReached ? 1 : 0);
+    const hasStages = Array.isArray(cfg.alignmentStages);
+    let completedCount = 0;
+    if (hasStages) {
+      completedCount = state.objectives.beaconReached
+        ? 3
+        : Math.min(2, state.alignmentStageIndex);
+    } else {
+      completedCount =
+        (state.objectives.hopperPurged ? 1 : 0) +
+        (state.objectives.viaductAligned ? 1 : 0) +
+        (state.objectives.beaconReached ? 1 : 0);
+    }
 
     ui.hudLevel.textContent = `LVL ${cfg.id} / ${LEVEL_CONFIGS.length}`;
-    ui.hudLevelName.textContent = cfg.name;
+    ui.hudLevelName.textContent = `Level ${cfg.id} – ${cfg.name}`;
     ui.hudProgressText.textContent = `${completedCount} / 3`;
     ui.hudProgressFill.style.width = `${Math.round((completedCount / 3) * 100)}%`;
 
-    const alignedCount = state.scopes.filter((s) => s.aligned).length;
-    const anyInvalid = state.scopes.some((s) => s.invalidAngle);
+    const requiredScopes = state.scopes.filter((s) => s.stageRequired !== false);
+    const alignedCount = requiredScopes.filter((s) => s.aligned).length;
+    const anyInvalid = requiredScopes.some((s) => s.invalidAngle);
 
     let objectiveText = "Cross the laser viaduct to the Survey Beacon";
-    if (!state.objectives.hopperPurged) {
-      objectiveText = "1/3: Purge the clogged auger hopper (E or Click)";
-    } else if (!state.objectives.viaductAligned) {
-      objectiveText = `2/3: Align Scope A & B (${alignedCount}/${state.scopes.length} aligned)`;
-    } else if (!state.objectives.beaconReached) {
-      objectiveText = "3/3: Cross the Laser Viaduct to the East Beacon";
+    if (hasStages) {
+      const stage = cfg.alignmentStages[state.alignmentStageIndex];
+      if (state.objectives.beaconReached) {
+        objectiveText = "All 3 Silo Training objectives complete!";
+      } else if (state.viaductActive) {
+        objectiveText = "3/3: Viaduct Locked! Cross to the East Survey Beacon";
+      } else if (stage) {
+        objectiveText = stage.label;
+      }
     } else {
-      objectiveText = "All objectives complete!";
+      if (!state.objectives.hopperPurged) {
+        objectiveText = "1/3: Purge the clogged auger hopper (E or Click)";
+      } else if (!state.objectives.viaductAligned) {
+        objectiveText = `2/3: Align Scope A & B (${alignedCount}/${requiredScopes.length} aligned)`;
+      } else if (!state.objectives.beaconReached) {
+        objectiveText = "3/3: Cross the Laser Viaduct to the East Beacon";
+      } else {
+        objectiveText = "All objectives complete!";
+      }
     }
     ui.hudObjective.textContent = objectiveText;
 
@@ -457,11 +512,11 @@
     } else if (state.viaductActive) {
       ui.hudStatus.textContent = "VIADUCT LOCKED";
       ui.hudStatus.classList.add("status-clear");
-    } else if (anyInvalid && state.objectives.hopperPurged) {
+    } else if (anyInvalid && (!hasStages || state.alignmentStageIndex === 0 || state.objectives.hopperPurged)) {
       ui.hudStatus.textContent = `SCOPE ${state.activeScopeId} • OFF-AXIS`;
       ui.hudStatus.classList.add("status-danger");
     } else {
-      ui.hudStatus.textContent = `SCOPE ${state.activeScopeId} (${alignedCount}/${state.scopes.length})`;
+      ui.hudStatus.textContent = `SCOPE ${state.activeScopeId} (${alignedCount}/${requiredScopes.length})`;
       ui.hudStatus.classList.add("status-active");
     }
 
@@ -479,11 +534,16 @@
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "level-chip" + (idx === state.selectedStartLevel ? " selected" : "");
-      btn.innerHTML = `L${lvl.id}: ${lvl.name}<span class="chip-tag">${lvl.isTutorial ? "Tutorial" : "Ready"}</span>`;
+      const tagText = lvl.isTutorial
+        ? "Tutorial"
+        : lvl.id <= state.unlockedLevel
+          ? "Unlocked"
+          : "Preview";
+      btn.innerHTML = `L${lvl.id}: ${lvl.name}<span class="chip-tag">${tagText}</span>`;
       btn.addEventListener("click", () => {
         state.selectedStartLevel = idx;
         buildLevelSelectButtons();
-        ui.btnStartGame.textContent = `Launch Sector ${lvl.id}: ${lvl.name}`;
+        ui.btnStartGame.textContent = `Launch Level ${lvl.id}: ${lvl.name}`;
       });
       ui.levelSelectButtons.appendChild(btn);
     });
@@ -855,8 +915,18 @@
       if (unlocked) {
         let rot = 0;
         if (state.keys["q"]) rot -= 1;
-        // Note: E purges hoppers on press, and also rotates clockwise if held when no hopper nearby
-        if (state.keys["e"] && state.objectives.hopperPurged) rot += 1;
+        // E purges nearby hopper when close; otherwise rotates scope clockwise
+        const nearUnpurged = state.hoppers.some(
+          (h) =>
+            !h.purged &&
+            distance(
+              state.player.x + state.player.w / 2,
+              state.player.y + state.player.h / 2,
+              h.x + h.w / 2,
+              h.y + h.h / 2
+            ) <= 105
+        );
+        if (state.keys["e"] && !nearUnpurged) rot += 1;
         if (state.keys["arrowdown"]) rot += 1;
         if (state.keys["arrowup"]) rot -= 1;
 
@@ -869,10 +939,20 @@
       }
     }
 
+    const cfg = LEVEL_CONFIGS[state.levelIndex];
+    const hasStages = Array.isArray(cfg.alignmentStages);
+    const currentStage = hasStages ? cfg.alignmentStages[state.alignmentStageIndex] : null;
+
     let allAligned = true;
     let statusDirty = false;
     for (const s of state.scopes) {
       if (s.lockFlash > 0) s.lockFlash = Math.max(0, s.lockFlash - dt * 2.4);
+
+      if (s.stageRequired === false) {
+        s.aligned = false;
+        s.invalidAngle = false;
+        continue;
+      }
 
       const unlocked = !s.requiresHopperClear || state.objectives.hopperPurged;
       const diff = Math.abs(s.angleDeg - s.targetDeg);
@@ -897,8 +977,32 @@
       if (!s.aligned) allAligned = false;
     }
 
+    // Advance multi-stage alignment objectives (Level 1 Silo Training)
+    if (hasStages && currentStage && !currentStage.isFinalViaduct) {
+      const hopperOk = !currentStage.requiresHopper || state.objectives.hopperPurged;
+      if (hopperOk && allAligned) {
+        state.alignmentStageIndex += 1;
+        const nextStage = cfg.alignmentStages[state.alignmentStageIndex];
+        for (const s of state.scopes) {
+          if (nextStage && nextStage.targets[s.id] !== undefined) {
+            s.targetDeg = nextStage.targets[s.id];
+            s.stageRequired = true;
+          } else {
+            s.stageRequired = false;
+          }
+          s.aligned = false;
+          s.invalidAngle = false;
+        }
+        state.statusToast = currentStage.completionToast || "Objective Complete!";
+        state.statusToastTimer = 3.2;
+        statusDirty = true;
+        allAligned = false;
+      }
+    }
+
     const prevViaduct = state.viaductActive;
-    state.viaductActive = state.objectives.hopperPurged && allAligned;
+    const isFinalStage = !hasStages || (currentStage && currentStage.isFinalViaduct);
+    state.viaductActive = isFinalStage && state.objectives.hopperPurged && allAligned;
     state.objectives.viaductAligned = state.viaductActive;
 
     if (state.viaductActive) {
@@ -1415,7 +1519,9 @@
 
   function drawScopes() {
     for (const s of state.scopes) {
-      const unlocked = !s.requiresHopperClear || state.objectives.hopperPurged;
+      const unlocked =
+        s.stageRequired !== false &&
+        (!s.requiresHopperClear || state.objectives.hopperPurged);
       const isSelected = state.activeScopeId === s.id;
       const originX = s.x;
       const originY = s.y - 24;
@@ -1541,13 +1647,15 @@
           : isSelected
             ? "#ffd166"
             : "#b09f82";
-      const badge = !unlocked
-        ? `${s.label} (LOCKED)`
-        : s.aligned
-          ? `${s.label} ✓ (${s.angleDeg.toFixed(1)}°)`
-          : s.invalidAngle
-            ? `${s.label} ${s.angleDeg.toFixed(1)}° • OFF-AXIS`
-            : `${isSelected ? `[${s.id}] ` : ""}${s.label} ${s.angleDeg.toFixed(1)}° → ${s.targetDeg.toFixed(1)}°`;
+      const badge = s.stageRequired === false
+        ? `${s.label} (STANDBY)`
+        : !unlocked
+          ? `${s.label} (LOCKED)`
+          : s.aligned
+            ? `${s.label} ✓ (${s.angleDeg.toFixed(1)}°)`
+            : s.invalidAngle
+              ? `${s.label} ${s.angleDeg.toFixed(1)}° • OFF-AXIS`
+              : `${isSelected ? `[${s.id}] ` : ""}${s.label} ${s.angleDeg.toFixed(1)}° → ${s.targetDeg.toFixed(1)}°`;
       ctx.fillText(badge, s.x, s.y - 46);
     }
   }
@@ -1721,6 +1829,37 @@
     ctx.restore();
   }
 
+  function drawTutorialCard() {
+    const cfg = LEVEL_CONFIGS[state.levelIndex];
+    if (!cfg || !cfg.isTutorial || state.mode !== GAME_STATES.PLAYING) return;
+
+    const stage = cfg.alignmentStages && cfg.alignmentStages[state.alignmentStageIndex];
+    const title = `LEVEL 1 – SILO TRAINING (${Math.min(3, state.alignmentStageIndex + 1)}/3)`;
+    const line1 = stage ? stage.label : "Cross the Laser Viaduct to the East Survey Beacon";
+    const line2 = "Controls: A/D Move • Space Jump • E Purge • 1/2 Select Scope • Q/E or Mouse Aim";
+
+    ctx.save();
+    ctx.fillStyle = "rgba(18, 14, 10, 0.82)";
+    ctx.strokeStyle = "rgba(240, 168, 48, 0.55)";
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(20, 62, 520, 66);
+    ctx.strokeRect(20, 62, 520, 66);
+
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#ffd166";
+    ctx.font = "700 12px Segoe UI, sans-serif";
+    ctx.fillText(title, 32, 82);
+
+    ctx.fillStyle = "#f4ead5";
+    ctx.font = "600 12px Segoe UI, sans-serif";
+    ctx.fillText(line1, 32, 100);
+
+    ctx.fillStyle = "#b09f82";
+    ctx.font = "500 11px Segoe UI, sans-serif";
+    ctx.fillText(line2, 32, 118);
+    ctx.restore();
+  }
+
   function render() {
     ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
     drawBackground();
@@ -1732,6 +1871,7 @@
     drawBeacon();
     if (state.player) drawPlayer();
     drawVignette();
+    drawTutorialCard();
     drawToast();
   }
 
