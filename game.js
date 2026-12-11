@@ -39,14 +39,15 @@
 
   // Extension hooks reserved for Phases 2–20
   const PHASE_REGISTRY = Object.freeze({
-    currentPhase: 1,
+    currentPhase: 2,
     totalPlannedPhases: 20,
     modules: {
       physics: true,
       optics: true,
       augerObstacles: true,
       hudAndScreens: true,
-      multiLevelData: true
+      multiLevelData: true,
+      environmentEffects: true
     }
   });
 
@@ -863,97 +864,260 @@
   // =========================================================================
   // 9. RENDERING (TERRACED GRAIN ELEVATOR, MACHINERY, SCOPES, RIG, VIADUCT)
   // =========================================================================
+  function drawGear(x, y, radius, teeth, angle, fillColor, strokeColor) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.fillStyle = fillColor;
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = 2;
+
+    ctx.beginPath();
+    for (let i = 0; i < teeth; i++) {
+      const a0 = (i / teeth) * Math.PI * 2;
+      const a1 = ((i + 0.35) / teeth) * Math.PI * 2;
+      const a2 = ((i + 0.5) / teeth) * Math.PI * 2;
+      const a3 = ((i + 0.85) / teeth) * Math.PI * 2;
+      const rOut = radius + 6;
+      const rIn = radius - 2;
+      if (i === 0) ctx.moveTo(Math.cos(a0) * rIn, Math.sin(a0) * rIn);
+      else ctx.lineTo(Math.cos(a0) * rIn, Math.sin(a0) * rIn);
+      ctx.lineTo(Math.cos(a1) * rOut, Math.sin(a1) * rOut);
+      ctx.lineTo(Math.cos(a2) * rOut, Math.sin(a2) * rOut);
+      ctx.lineTo(Math.cos(a3) * rIn, Math.sin(a3) * rIn);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#18130e";
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.34, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function drawBackground() {
-    // Deep industrial granary backdrop
+    // Rich industrial granary cavern backdrop
     const bgGrad = ctx.createLinearGradient(0, 0, 0, CANVAS_HEIGHT);
-    bgGrad.addColorStop(0, "#17120d");
-    bgGrad.addColorStop(0.55, "#231b13");
-    bgGrad.addColorStop(1, "#0b0907");
+    bgGrad.addColorStop(0, "#120e0a");
+    bgGrad.addColorStop(0.45, "#211912");
+    bgGrad.addColorStop(0.82, "#15100b");
+    bgGrad.addColorStop(1, "#070504");
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
-    // Distant cylindrical grain silos
-    const siloXs = [80, 240, 440, 720, 960, 1130];
-    for (let i = 0; i < siloXs.length; i++) {
-      const sx = siloXs[i];
-      const sw = 115;
-      const g = ctx.createLinearGradient(sx, 0, sx + sw, 0);
-      g.addColorStop(0, "#18130e");
-      g.addColorStop(0.45, "#282017");
-      g.addColorStop(1, "#14100c");
-      ctx.fillStyle = g;
-      ctx.fillRect(sx, 40, sw, 540);
+    // Overhead steel roof truss & cross-girders
+    ctx.fillStyle = "#14100c";
+    ctx.fillRect(0, 0, CANVAS_WIDTH, 34);
+    ctx.strokeStyle = "#362a1e";
+    ctx.lineWidth = 2;
+    for (let tx = 0; tx < CANVAS_WIDTH; tx += 80) {
+      ctx.beginPath();
+      ctx.moveTo(tx, 0);
+      ctx.lineTo(tx + 40, 34);
+      ctx.lineTo(tx + 80, 0);
+      ctx.stroke();
+    }
 
-      // Horizontal silo seam bands
-      ctx.strokeStyle = "rgba(180, 140, 80, 0.09)";
+    // Distant cylindrical grain silos with conical hoppers & sight glasses
+    const siloSpecs = [
+      { x: 55, w: 112, fill: 0.72 },
+      { x: 205, w: 120, fill: 0.48 },
+      { x: 385, w: 108, fill: 0.85 },
+      { x: 750, w: 118, fill: 0.62 },
+      { x: 935, w: 112, fill: 0.38 },
+      { x: 1105, w: 122, fill: 0.78 }
+    ];
+    for (let i = 0; i < siloSpecs.length; i++) {
+      const s = siloSpecs[i];
+      const g = ctx.createLinearGradient(s.x, 0, s.x + s.w, 0);
+      g.addColorStop(0, "#15110d");
+      g.addColorStop(0.38, "#2b2218");
+      g.addColorStop(0.75, "#1f1811");
+      g.addColorStop(1, "#110d0a");
+      ctx.fillStyle = g;
+      ctx.fillRect(s.x, 36, s.w, 430);
+
+      // Conical hopper bottom
+      ctx.beginPath();
+      ctx.moveTo(s.x, 466);
+      ctx.lineTo(s.x + s.w, 466);
+      ctx.lineTo(s.x + s.w * 0.65, 520);
+      ctx.lineTo(s.x + s.w * 0.35, 520);
+      ctx.closePath();
+      ctx.fill();
+
+      // Horizontal silo seam bands & rivets
+      ctx.strokeStyle = "rgba(195, 150, 88, 0.11)";
       ctx.lineWidth = 2;
-      for (let y = 90; y < 560; y += 55) {
+      for (let y = 78; y < 460; y += 52) {
         ctx.beginPath();
-        ctx.moveTo(sx, y);
-        ctx.lineTo(sx + sw, y);
+        ctx.moveTo(s.x, y);
+        ctx.lineTo(s.x + s.w, y);
+        ctx.stroke();
+      }
+
+      // Grain-level sight glass
+      const sgX = s.x + s.w - 22;
+      const sgY = 120;
+      const sgH = 190;
+      ctx.fillStyle = "#0e0b08";
+      ctx.fillRect(sgX, sgY, 10, sgH);
+      const grainH = sgH * s.fill;
+      ctx.fillStyle = "rgba(224, 158, 52, 0.55)";
+      ctx.fillRect(sgX + 2, sgY + (sgH - grainH), 6, grainH);
+      ctx.strokeStyle = "#4f3e2b";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(sgX, sgY, 10, sgH);
+
+      // Vertical maintenance ladder on alternating silos
+      if (i % 2 === 0) {
+        const lx = s.x + 14;
+        ctx.strokeStyle = "rgba(130, 102, 68, 0.28)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(lx, 46);
+        ctx.lineTo(lx, 450);
+        ctx.moveTo(lx + 12, 46);
+        ctx.lineTo(lx + 12, 450);
+        for (let ry = 60; ry < 450; ry += 18) {
+          ctx.moveTo(lx, ry);
+          ctx.lineTo(lx + 12, ry);
+        }
         ctx.stroke();
       }
     }
 
-    // Overhead steel truss & volumetric amber industrial light cones
-    const lampXs = [210, 560, 920, 1140];
-    for (const lx of lampXs) {
-      const cone = ctx.createRadialGradient(lx, 55, 8, lx, 260, 260);
-      cone.addColorStop(0, "rgba(255, 200, 100, 0.20)");
+    // Background pressurized storage tanks & interconnecting pipes
+    ctx.strokeStyle = "#3a2e21";
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.moveTo(0, 158);
+    ctx.lineTo(CANVAS_WIDTH, 158);
+    ctx.stroke();
+
+    const tankXs = [540, 620];
+    for (const tx of tankXs) {
+      ctx.fillStyle = "#241d15";
+      ctx.fillRect(tx, 165, 58, 120);
+      ctx.strokeStyle = "#4d3c28";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(tx, 165, 58, 120);
+      // Pressure dial
+      ctx.fillStyle = "#120e0a";
+      ctx.beginPath();
+      ctx.arc(tx + 29, 200, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#9c7844";
+      ctx.stroke();
+      const needleAng = -0.6 + Math.sin(state.animTime * 2.2 + tx) * 0.45;
+      ctx.strokeStyle = "#f05d4e";
+      ctx.beginPath();
+      ctx.moveTo(tx + 29, 200);
+      ctx.lineTo(tx + 29 + Math.cos(needleAng) * 8, 200 + Math.sin(needleAng) * 8);
+      ctx.stroke();
+    }
+
+    // Animated interlocking gear assembly & oscillating sifter piston
+    drawGear(345, 295, 28, 10, state.animTime * 0.9, "#33271b", "#664e34");
+    drawGear(394, 326, 20, 8, -state.animTime * 1.12, "#2a2016", "#59432c");
+
+    const pistonY = 278 + Math.sin(state.animTime * 3.2) * 14;
+    ctx.fillStyle = "#2b2218";
+    ctx.fillRect(1025, 250, 26, 85);
+    ctx.fillStyle = "#8c6b3b";
+    ctx.fillRect(1032, pistonY, 12, 42);
+
+    // Animated overhead ventilation fan
+    const fanX = 685;
+    const fanY = 105;
+    ctx.save();
+    ctx.translate(fanX, fanY);
+    ctx.fillStyle = "#120e0a";
+    ctx.beginPath();
+    ctx.arc(0, 0, 44, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#52402b";
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    ctx.rotate(state.animTime * 1.8);
+    ctx.fillStyle = "#665036";
+    for (let b = 0; b < 4; b++) {
+      ctx.rotate(Math.PI / 2);
+      ctx.fillRect(-5, -36, 10, 30);
+    }
+    ctx.restore();
+
+    // Dual animated background conveyor belts with rollers & grain mounds
+    const conveyors = [
+      { y: 236, dir: 1, speed: 58 },
+      { y: 342, dir: -1, speed: 42 }
+    ];
+    for (const cv of conveyors) {
+      ctx.fillStyle = "#1b150f";
+      ctx.fillRect(0, cv.y, CANVAS_WIDTH, 13);
+      ctx.strokeStyle = "#473725";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(0, cv.y, CANVAS_WIDTH, 13);
+
+      // Spinning rollers
+      for (let rx = 32; rx < CANVAS_WIDTH; rx += 96) {
+        ctx.fillStyle = "#5e4830";
+        ctx.beginPath();
+        ctx.arc(rx, cv.y + 6.5, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Moving golden grain mounds
+      ctx.fillStyle = "#d99b38";
+      const offset = ((state.animTime * cv.speed * cv.dir) % 52 + 52) % 52;
+      for (let gx = -52 + offset; gx < CANVAS_WIDTH + 52; gx += 52) {
+        ctx.beginPath();
+        ctx.arc(gx, cv.y, 6.5, Math.PI, 0);
+        ctx.fill();
+      }
+    }
+
+    // Volumetric amber industrial pendant lamps (subtle sway + flicker)
+    const lampXs = [195, 535, 895, 1145];
+    for (let i = 0; i < lampXs.length; i++) {
+      const lx = lampXs[i];
+      const sway = Math.sin(state.animTime * 1.1 + i * 1.4) * 4;
+      const flicker = 0.94 + Math.sin(state.animTime * 13 + i * 3) * 0.04;
+      const cone = ctx.createRadialGradient(lx + sway * 0.4, 55, 8, lx + sway, 270, 275);
+      cone.addColorStop(0, `rgba(255, 204, 108, ${0.22 * flicker})`);
       cone.addColorStop(1, "rgba(255, 180, 70, 0)");
       ctx.fillStyle = cone;
       ctx.beginPath();
       ctx.moveTo(lx - 18, 46);
       ctx.lineTo(lx + 18, 46);
-      ctx.lineTo(lx + 165, 480);
-      ctx.lineTo(lx - 165, 480);
+      ctx.lineTo(lx + 175 + sway, 495);
+      ctx.lineTo(lx - 175 + sway, 495);
       ctx.closePath();
       ctx.fill();
 
-      // Lamp fixture
-      ctx.fillStyle = "#3a2e20";
-      ctx.fillRect(lx - 18, 34, 36, 12);
+      // Lamp cord & shade
+      ctx.strokeStyle = "#4d3c28";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(lx, 32);
+      ctx.lineTo(lx, 42);
+      ctx.stroke();
+
+      ctx.fillStyle = "#3f3122";
+      ctx.fillRect(lx - 18, 38, 36, 10);
       ctx.fillStyle = "#ffd166";
       ctx.beginPath();
-      ctx.arc(lx, 48, 7, 0, Math.PI);
-      ctx.fill();
-    }
-
-    // Animated overhead ventilation fan
-    const fanX = 680;
-    const fanY = 120;
-    ctx.save();
-    ctx.translate(fanX, fanY);
-    ctx.fillStyle = "#16120e";
-    ctx.beginPath();
-    ctx.arc(0, 0, 42, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = "#4d3c28";
-    ctx.lineWidth = 4;
-    ctx.stroke();
-
-    ctx.rotate(state.animTime * 1.6);
-    ctx.fillStyle = "#5c4830";
-    for (let b = 0; b < 4; b++) {
-      ctx.rotate(Math.PI / 2);
-      ctx.fillRect(-5, -34, 10, 28);
-    }
-    ctx.restore();
-
-    // Animated background grain conveyor belt
-    ctx.fillStyle = "#1c1610";
-    ctx.fillRect(0, 235, CANVAS_WIDTH, 14);
-    ctx.fillStyle = "#d99b38";
-    const offset = (state.animTime * 55) % 48;
-    for (let gx = -48 + offset; gx < CANVAS_WIDTH; gx += 48) {
-      ctx.beginPath();
-      ctx.arc(gx, 234, 6, Math.PI, 0);
+      ctx.arc(lx, 49, 7, 0, Math.PI);
       ctx.fill();
     }
 
     // Drifting grain dust motes
     for (const pt of state.particles) {
-      ctx.fillStyle = `rgba(245, 205, 120, ${pt.alpha})`;
+      ctx.fillStyle = `rgba(248, 210, 130, ${pt.alpha})`;
       ctx.beginPath();
       ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
       ctx.fill();
@@ -962,17 +1126,50 @@
 
   function drawChasms() {
     for (const c of state.chasms) {
+      // Deep layered chasm gradient
       const chasmGrad = ctx.createLinearGradient(0, c.y, 0, CANVAS_HEIGHT);
-      chasmGrad.addColorStop(0, "rgba(10, 8, 6, 0.85)");
-      chasmGrad.addColorStop(1, "#040302");
+      chasmGrad.addColorStop(0, "rgba(12, 9, 7, 0.88)");
+      chasmGrad.addColorStop(0.5, "rgba(6, 5, 4, 0.96)");
+      chasmGrad.addColorStop(1, "#020201");
       ctx.fillStyle = chasmGrad;
       ctx.fillRect(c.x, c.y, c.w, c.h);
 
+      // Recessed chasm depth girders
+      ctx.strokeStyle = "rgba(85, 65, 42, 0.22)";
+      ctx.lineWidth = 3;
+      for (let gx = c.x + 36; gx < c.x + c.w - 20; gx += 72) {
+        ctx.beginPath();
+        ctx.moveTo(gx, c.y + 8);
+        ctx.lineTo(gx, CANVAS_HEIGHT);
+        ctx.stroke();
+      }
+
+      // Rising atmospheric dust/mist plumes in the abyss
+      for (let m = 0; m < 4; m++) {
+        const mx = c.x + ((m + 0.5) / 4) * c.w + Math.sin(state.animTime * 0.8 + m) * 18;
+        const my = c.y + c.h - 20 - ((state.animTime * 22 + m * 40) % (c.h * 0.7));
+        const mistGrad = ctx.createRadialGradient(mx, my, 4, mx, my, 58);
+        mistGrad.addColorStop(0, "rgba(180, 140, 85, 0.14)");
+        mistGrad.addColorStop(1, "rgba(180, 140, 85, 0)");
+        ctx.fillStyle = mistGrad;
+        ctx.beginPath();
+        ctx.arc(mx, my, 58, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Pulsing rim warning beacons
+      const warnPulse = 0.45 + 0.55 * Math.sin(state.animTime * 4.5);
+      ctx.fillStyle = `rgba(240, 93, 78, ${warnPulse})`;
+      ctx.beginPath();
+      ctx.arc(c.x + 6, c.y + 8, 4, 0, Math.PI * 2);
+      ctx.arc(c.x + c.w - 6, c.y + 8, 4, 0, Math.PI * 2);
+      ctx.fill();
+
       // Danger warning label in chasm
-      ctx.fillStyle = "rgba(240, 93, 78, 0.45)";
+      ctx.fillStyle = "rgba(240, 93, 78, 0.52)";
       ctx.font = "700 12px Segoe UI, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(`▼ ${c.label} — DANGER ▼`, c.x + c.w / 2, c.y + 125);
+      ctx.fillText(`▼ ${c.label} — DANGER ▼`, c.x + c.w / 2, c.y + 130);
     }
   }
 
@@ -981,35 +1178,72 @@
       if (p.style === "terrace") {
         // Steel & concrete terrace body
         const grad = ctx.createLinearGradient(0, p.y, 0, p.y + p.h);
-        grad.addColorStop(0, "#4e3e2c");
-        grad.addColorStop(0.12, "#2f261c");
-        grad.addColorStop(1, "#18130e");
+        grad.addColorStop(0, "#54422f");
+        grad.addColorStop(0.14, "#31271c");
+        grad.addColorStop(1, "#15100c");
         ctx.fillStyle = grad;
         ctx.fillRect(p.x, p.y, p.w, p.h);
 
-        // Top deck rail
-        ctx.fillStyle = "#8c6b3b";
+        // Vertical structural I-beam ribs
+        ctx.fillStyle = "rgba(18, 14, 10, 0.55)";
+        for (let bx = p.x + 48; bx < p.x + p.w - 30; bx += 110) {
+          ctx.fillRect(bx, p.y + 12, 14, p.h - 12);
+        }
+
+        // Top deck plate & metallic bevel highlight
+        ctx.fillStyle = "#947140";
         ctx.fillRect(p.x, p.y, p.w, 8);
+        ctx.fillStyle = "rgba(255, 220, 150, 0.28)";
+        ctx.fillRect(p.x, p.y, p.w, 2);
 
-        // Hazard stripe near chasm edges
-        ctx.fillStyle = "#f0a830";
-        ctx.fillRect(p.x + p.w - 18, p.y, 18, 8);
-        ctx.fillStyle = "#16120d";
-        ctx.fillRect(p.x + p.w - 12, p.y, 6, 8);
+        // Yellow-black hazard chevrons at both terrace edges
+        for (const edgeX of [p.x, p.x + p.w - 24]) {
+          ctx.fillStyle = "#f0a830";
+          ctx.fillRect(edgeX, p.y, 24, 8);
+          ctx.fillStyle = "#16120d";
+          ctx.fillRect(edgeX + 5, p.y, 6, 8);
+          ctx.fillRect(edgeX + 15, p.y, 6, 8);
+        }
 
-        // Rivets
-        ctx.fillStyle = "#6e5637";
-        for (let rx = p.x + 18; rx < p.x + p.w - 12; rx += 36) {
+        // Rivets along upper flange
+        ctx.fillStyle = "#7a5f3d";
+        for (let rx = p.x + 22; rx < p.x + p.w - 18; rx += 36) {
           ctx.beginPath();
           ctx.arc(rx, p.y + 20, 2.5, 0, Math.PI * 2);
           ctx.fill();
         }
       } else {
-        // Catwalk or step terrace
-        ctx.fillStyle = "#3c3022";
+        // Under-deck diagonal support trusses for catwalks
+        ctx.strokeStyle = "#4a3a28";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(p.x + 12, p.y + p.h);
+        ctx.lineTo(p.x + 12, p.y + p.h + 36);
+        ctx.moveTo(p.x + p.w - 12, p.y + p.h);
+        ctx.lineTo(p.x + p.w - 12, p.y + p.h + 36);
+        ctx.stroke();
+
+        // Safety railing on catwalks
+        if (p.style === "catwalk") {
+          ctx.strokeStyle = "rgba(166, 130, 70, 0.45)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(p.x + 4, p.y - 18);
+          ctx.lineTo(p.x + p.w - 4, p.y - 18);
+          for (let px = p.x + 8; px < p.x + p.w; px += 44) {
+            ctx.moveTo(px, p.y);
+            ctx.lineTo(px, p.y - 18);
+          }
+          ctx.stroke();
+        }
+
+        // Catwalk or step deck
+        ctx.fillStyle = "#3f3223";
         ctx.fillRect(p.x, p.y, p.w, p.h);
-        ctx.fillStyle = "#9c7844";
+        ctx.fillStyle = "#a68049";
         ctx.fillRect(p.x, p.y, p.w, 5);
+        ctx.fillStyle = "rgba(255, 225, 160, 0.25)";
+        ctx.fillRect(p.x, p.y, p.w, 1.5);
         ctx.strokeStyle = "#614b31";
         ctx.lineWidth = 2;
         ctx.strokeRect(p.x, p.y, p.w, p.h);
@@ -1022,12 +1256,38 @@
     for (const h of state.hoppers) {
       ctx.save();
       if (!h.purged) {
-        // Clogged Auger Hopper body
+        // Subtle jam vibration when clogged
+        const jitterX = Math.sin(state.animTime * 42) * 1.1;
+        ctx.translate(jitterX, 0);
+
+        // Clogged Auger Hopper housing
         ctx.fillStyle = "#4b3828";
         ctx.fillRect(h.x, h.y + 10, h.w, h.h - 10);
         ctx.strokeStyle = "#f05d4e";
         ctx.lineWidth = 2;
         ctx.strokeRect(h.x, h.y + 10, h.w, h.h - 10);
+
+        // Inspection window with animated rotating helical auger screw
+        const winX = h.x + 8;
+        const winY = h.y + 20;
+        const winW = h.w - 16;
+        const winH = 26;
+        ctx.fillStyle = "#17120d";
+        ctx.fillRect(winX, winY, winW, winH);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(winX, winY, winW, winH);
+        ctx.clip();
+        ctx.strokeStyle = "#c98b32";
+        ctx.lineWidth = 4;
+        const screwShift = (state.animTime * 18) % 14;
+        for (let sx = winX - 14 + screwShift; sx < winX + winW + 14; sx += 14) {
+          ctx.beginPath();
+          ctx.moveTo(sx, winY + 2);
+          ctx.lineTo(sx + 8, winY + winH - 2);
+          ctx.stroke();
+        }
+        ctx.restore();
 
         // Funnel top
         ctx.fillStyle = "#6b5038";
@@ -1045,11 +1305,15 @@
         ctx.arc(h.x + h.w / 2, h.y + 2, 16, Math.PI, 0);
         ctx.fill();
 
-        // Pulsing red warning lamp
+        // Pulsing red warning lamp with glow halo
         const pulse = 0.5 + 0.5 * Math.sin(state.animTime * 7);
-        ctx.fillStyle = `rgba(240, 93, 78, ${0.4 + pulse * 0.6})`;
+        ctx.fillStyle = `rgba(240, 93, 78, ${0.22 * pulse})`;
         ctx.beginPath();
-        ctx.arc(h.x + h.w / 2, h.y + 38, 8, 0, Math.PI * 2);
+        ctx.arc(h.x + h.w / 2, h.y + 53, 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = `rgba(240, 93, 78, ${0.5 + pulse * 0.5})`;
+        ctx.beginPath();
+        ctx.arc(h.x + h.w / 2, h.y + 53, 5.5, 0, Math.PI * 2);
         ctx.fill();
 
         // Prompt when player is nearby
@@ -1237,6 +1501,14 @@
     const p = state.player;
     ctx.save();
 
+    // Contact shadow when grounded
+    if (p.onGround) {
+      ctx.fillStyle = "rgba(0, 0, 0, 0.38)";
+      ctx.beginPath();
+      ctx.ellipse(p.x + p.w / 2, p.y + p.h + 1, p.w * 0.48, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     // Chassis
     ctx.fillStyle = "#d99b38";
     ctx.fillRect(p.x + 4, p.y + 14, p.w - 8, p.h - 22);
@@ -1248,8 +1520,16 @@
     ctx.fillStyle = "#362c21";
     ctx.fillRect(p.x + 9, p.y + 4, p.w - 18, 12);
 
-    // Headlamp
+    // Headlamp & directional beam cone
     const lampX = p.facing > 0 ? p.x + p.w - 6 : p.x + 6;
+    ctx.fillStyle = "rgba(255, 209, 102, 0.14)";
+    ctx.beginPath();
+    ctx.moveTo(lampX, p.y + 18);
+    ctx.lineTo(lampX + p.facing * 75, p.y + 4);
+    ctx.lineTo(lampX + p.facing * 75, p.y + 34);
+    ctx.closePath();
+    ctx.fill();
+
     ctx.fillStyle = "#ffd166";
     ctx.beginPath();
     ctx.arc(lampX, p.y + 18, 4, 0, Math.PI * 2);
@@ -1268,6 +1548,21 @@
     }
 
     ctx.restore();
+  }
+
+  function drawVignette() {
+    const vig = ctx.createRadialGradient(
+      CANVAS_WIDTH / 2,
+      CANVAS_HEIGHT / 2,
+      CANVAS_WIDTH * 0.34,
+      CANVAS_WIDTH / 2,
+      CANVAS_HEIGHT / 2,
+      CANVAS_WIDTH * 0.72
+    );
+    vig.addColorStop(0, "rgba(0, 0, 0, 0)");
+    vig.addColorStop(1, "rgba(6, 4, 3, 0.42)");
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
   }
 
   function drawToast() {
@@ -1301,6 +1596,7 @@
     drawScopes();
     drawBeacon();
     if (state.player) drawPlayer();
+    drawVignette();
     drawToast();
   }
 
