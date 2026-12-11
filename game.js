@@ -37,9 +37,9 @@
     chasmFallY: 685
   });
 
-  // Extension hooks reserved for Phases 8–20
+  // Extension hooks reserved for Phases 9–20
   const PHASE_REGISTRY = Object.freeze({
-    currentPhase: 8,
+    currentPhase: 9,
     totalPlannedPhases: 20,
     modules: {
       physics: true,
@@ -53,7 +53,8 @@
       siloTrainingLevel1: true,
       precisionAlignment: true,
       splitLaneLevel2: true,
-      dualLaneSync: true
+      dualLaneSync: true,
+      hopperMazeLevel3: true
     }
   });
 
@@ -216,48 +217,44 @@
     },
     {
       id: 3,
-      name: "Central Elevator Shaft",
-      subtitle: "Prepared Sector 3: High-altitude optical relay across deep silo void.",
+      name: "Hopper Maze",
+      subtitle: "Level 3 – Hopper Maze: Navigate moving auger machinery and chain two laser viaducts.",
       isTutorial: false,
+      chainedMaze: true,
       tutorialHints: [
-        "Clear the hopper jam and synchronize both scopes to bridge the central shaft."
+        "1) Purge West Maze Auger (E)  2) Align A&B for Viaduct 1  3) Align C&D for Viaduct 2  4) Reach Beacon!"
       ],
-      alignmentStages: [
-        {
-          label: "1/2: Calibrate Scope A (+6.0°) to Shaft Relay",
-          requiresHopper: false,
-          toleranceDeg: 3.4,
-          targets: { A: 6 },
-          completionToast: "Stage 1/2 Complete! Purge Auger #3A & lock central viaduct."
-        },
-        {
-          label: "2/2: Purge Auger & Lock Viaduct (A +18.0°, B 0.0°)",
-          requiresHopper: true,
-          toleranceDeg: 2.8,
-          targets: { A: 18, B: 0 },
-          isFinalViaduct: true
-        }
-      ],
-      playerStart: { x: 85, y: 452 },
+      playerStart: { x: 85, y: 492 },
       platforms: [
-        { id: "w-terrace", x: 40, y: 500, w: 440, h: 220, style: "terrace" },
-        { id: "w-tower", x: 140, y: 380, w: 190, h: 26, style: "catwalk" },
-        { id: "w-step", x: 320, y: 440, w: 70, h: 22, style: "step" },
-        { id: "e-terrace", x: 860, y: 500, w: 380, h: 220, style: "terrace" }
+        { id: "w-safe", x: 40, y: 540, w: 280, h: 180, style: "terrace" },
+        { id: "w-step", x: 180, y: 475, w: 70, h: 20, style: "step" },
+        { id: "w-catwalk", x: 70, y: 410, w: 170, h: 24, style: "catwalk" },
+        { id: "c-maze", x: 510, y: 540, w: 320, h: 180, style: "terrace" },
+        { id: "c-step", x: 525, y: 470, w: 70, h: 20, style: "step" },
+        { id: "c-upper", x: 530, y: 400, w: 260, h: 24, style: "catwalk" },
+        { id: "e-goal", x: 1010, y: 540, w: 230, h: 180, style: "terrace" }
       ],
       chasms: [
-        { x: 480, y: 500, w: 380, h: 220, label: "CENTRAL SILO VOID" }
+        { x: 320, y: 540, w: 190, h: 180, label: "WEST AUGER CHASM" },
+        { x: 830, y: 540, w: 180, h: 180, label: "EAST MAZE CHASM" }
       ],
       hoppers: [
-        { id: "hopper-3a", kind: "clogged", x: 375, y: 438, w: 62, h: 62, purged: false, purgeProgress: 0, label: "Auger #3A" },
-        { id: "hopper-3b", kind: "cycling", x: 980, y: 446, w: 56, h: 54, purged: true, cyclePeriod: 4.2, warningDuration: 1.1, activeDuration: 1.6, phaseOffset: 0.8, label: "Auger #3B" }
+        { id: "hopper-3a", kind: "clogged", x: 175, y: 478, w: 58, h: 62, purged: false, purgeProgress: 0, label: "West Maze Auger" },
+        { id: "hopper-3b", kind: "cycling", x: 635, y: 486, w: 54, h: 54, purged: true, moveRangeX: 52, moveSpeed: 1.7, cyclePeriod: 3.8, warningDuration: 1.0, activeDuration: 1.5, phaseOffset: 0.4, label: "Center Patrol #3B" },
+        { id: "hopper-3c", kind: "cycling", x: 645, y: 346, w: 54, h: 54, purged: true, cyclePeriod: 4.2, warningDuration: 1.1, activeDuration: 1.4, phaseOffset: 2.1, label: "Upper Route #3C" },
+        { id: "hopper-3d", kind: "cycling", x: 1055, y: 486, w: 54, h: 54, purged: true, cyclePeriod: 3.6, warningDuration: 1.0, activeDuration: 1.4, phaseOffset: 1.2, label: "East Gate #3D" }
       ],
       scopes: [
-        { id: "A", label: "Scope A", x: 235, y: 380, angleDeg: -10, targetDeg: 18, minDeg: -60, maxDeg: 60, range: 440, requiresHopperClear: false },
-        { id: "B", label: "Scope B", x: 455, y: 500, angleDeg: 25, targetDeg: 0, minDeg: -55, maxDeg: 55, range: 430, requiresHopperClear: true }
+        { id: "A", label: "Scope A", x: 145, y: 410, angleDeg: -14, targetDeg: 16.5, toleranceDeg: 2.8, minDeg: -60, maxDeg: 60, range: 360, requiresHopperClear: true },
+        { id: "B", label: "Scope B", x: 295, y: 540, angleDeg: 22, targetDeg: -3.5, toleranceDeg: 2.8, minDeg: -60, maxDeg: 55, range: 240, requiresHopperClear: true },
+        { id: "C", label: "Scope C", x: 615, y: 400, angleDeg: -20, targetDeg: 15.0, toleranceDeg: 2.6, minDeg: -60, maxDeg: 60, range: 380, requiresHopperClear: true, dependsOnViaduct: "v1" },
+        { id: "D", label: "Scope D", x: 805, y: 540, angleDeg: -25, targetDeg: 2.5, toleranceDeg: 2.6, minDeg: -60, maxDeg: 55, range: 230, requiresHopperClear: true, dependsOnViaduct: "v1" }
       ],
-      viaduct: { x1: 478, x2: 862, y: 498, thickness: 14, receiverX: 865, receiverY: 476 },
-      beacon: { x: 1140, y: 428, w: 48, h: 72 }
+      viaducts: [
+        { id: "v1", label: "West Viaduct (V1)", x1: 318, x2: 512, y: 536, thickness: 14, requiredScopes: ["A", "B"] },
+        { id: "v2", label: "East Viaduct (V2)", x1: 828, x2: 1012, y: 536, thickness: 14, requiredScopes: ["C", "D"], dependsOn: "v1" }
+      ],
+      beacon: { x: 1160, y: 468, w: 48, h: 72 }
     },
     {
       id: 4,
@@ -596,6 +593,12 @@
       completedCount =
         state.viaducts.filter((v) => v.active).length +
         state.targets.filter((t) => t.reached).length;
+    } else if (cfg.chainedMaze) {
+      totalCount = 4;
+      completedCount =
+        (state.objectives.hopperPurged ? 1 : 0) +
+        state.viaducts.filter((v) => v.active).length +
+        (state.objectives.beaconReached ? 1 : 0);
     } else if (hasStages) {
       completedCount = state.objectives.beaconReached
         ? 3
@@ -625,6 +628,20 @@
       const uStr = upperT && upperT.reached ? "Upper ✓" : upperV && upperV.active ? "Upper: Cross!" : "Upper: Align A&B";
       const lStr = lowerT && lowerT.reached ? "Lower ✓" : lowerV && lowerV.active ? "Lower: Cross!" : "Lower: Purge & C&D";
       objectiveText = `${uStr} | ${lStr}`;
+    } else if (cfg.chainedMaze) {
+      const v1 = state.viaducts[0];
+      const v2 = state.viaducts[1];
+      if (!state.objectives.hopperPurged) {
+        objectiveText = "1/4: Purge West Maze Auger (E or Click)";
+      } else if (v1 && !v1.active) {
+        objectiveText = "2/4: Align Scope A & B to form West Viaduct (V1)";
+      } else if (v2 && !v2.active) {
+        objectiveText = "3/4: Cross V1 & align Scope C & D for East Viaduct (V2)";
+      } else if (!state.objectives.beaconReached) {
+        objectiveText = "4/4: Navigate active hoppers to East Survey Beacon";
+      } else {
+        objectiveText = "All 4 Hopper Maze objectives complete!";
+      }
     } else if (hasStages) {
       const stage = cfg.alignmentStages[state.alignmentStageIndex];
       if (state.objectives.beaconReached) {
@@ -834,6 +851,16 @@
     return false;
   }
 
+  function isScopeUnlocked(s) {
+    if (!s || s.stageRequired === false) return false;
+    if (s.requiresHopperClear && !state.objectives.hopperPurged) return false;
+    if (s.dependsOnViaduct) {
+      const dep = state.viaducts.find((v) => v.id === s.dependsOnViaduct);
+      if (!dep || !dep.active) return false;
+    }
+    return true;
+  }
+
   function aimScopeTowardPoint(scope, mx, my) {
     const originY = scope.y - 24;
     const dx = mx - scope.x;
@@ -954,7 +981,7 @@
 
     // 3. Otherwise, aim the currently active scope toward mouse click
     const active = state.scopes.find((s) => s.id === state.activeScopeId);
-    if (active && (!active.requiresHopperClear || state.objectives.hopperPurged)) {
+    if (active && isScopeUnlocked(active)) {
       state.mouse.draggingScopeId = active.id;
       aimScopeTowardPoint(active, pos.x, pos.y);
     }
@@ -967,7 +994,7 @@
 
     if (state.mode === GAME_STATES.PLAYING && state.mouse.down && state.mouse.draggingScopeId) {
       const scope = state.scopes.find((s) => s.id === state.mouse.draggingScopeId);
-      if (scope && (!scope.requiresHopperClear || state.objectives.hopperPurged)) {
+      if (scope && isScopeUnlocked(scope)) {
         aimScopeTowardPoint(scope, pos.x, pos.y);
       }
     }
@@ -983,7 +1010,7 @@
     (e) => {
       if (state.mode !== GAME_STATES.PLAYING) return;
       const active = state.scopes.find((s) => s.id === state.activeScopeId);
-      if (!active || (active.requiresHopperClear && !state.objectives.hopperPurged)) return;
+      if (!active || !isScopeUnlocked(active)) return;
       e.preventDefault();
       const step = e.deltaY > 0 ? 1.5 : -1.5;
       active.angleDeg = Math.max(
@@ -1156,7 +1183,7 @@
   function updateScopesAndViaduct(dt) {
     const active = state.scopes.find((s) => s.id === state.activeScopeId);
     if (active) {
-      const unlocked = !active.requiresHopperClear || state.objectives.hopperPurged;
+      const unlocked = isScopeUnlocked(active);
       if (unlocked) {
         let rot = 0;
         if (state.keys["q"]) rot -= 1;
@@ -1200,7 +1227,7 @@
         continue;
       }
 
-      const unlocked = !s.requiresHopperClear || state.objectives.hopperPurged;
+      const unlocked = isScopeUnlocked(s);
       const tol = s.toleranceDeg || PHYSICS.alignToleranceDeg;
       const snapTol = Math.min(PHYSICS.snapToleranceDeg, tol * 0.45);
       const diff = Math.abs(s.angleDeg - s.targetDeg);
@@ -1314,10 +1341,13 @@
       const reqScopes = state.scopes.filter((s) => reqIds.includes(s.id));
       const needsHopper = reqScopes.some((s) => s.requiresHopperClear);
       const hopperReady = !needsHopper || state.objectives.hopperPurged;
+      const depReady =
+        !v.dependsOn ||
+        state.viaducts.some((dep) => dep.id === v.dependsOn && dep.active);
       const scopesReady = reqScopes.length > 0 && reqScopes.every((s) => s.aligned);
 
       const wasVActive = v.active;
-      v.active = isFinalStage && hopperReady && scopesReady;
+      v.active = isFinalStage && hopperReady && depReady && scopesReady;
       if (v.active) {
         v.power = Math.min(1, v.power + dt * 3.5);
         v.connectAnim = Math.min(1, v.connectAnim + dt * 2.4);
@@ -1939,9 +1969,7 @@
 
   function drawScopes() {
     for (const s of state.scopes) {
-      const unlocked =
-        s.stageRequired !== false &&
-        (!s.requiresHopperClear || state.objectives.hopperPurged);
+      const unlocked = isScopeUnlocked(s);
       const isSelected = state.activeScopeId === s.id;
       const originX = s.x;
       const originY = s.y - 24;
@@ -2287,8 +2315,12 @@
 
     const stages = cfg.alignmentStages || [];
     const stage = stages[state.alignmentStageIndex];
-    const totalSteps = cfg.dualLane ? state.viaducts.length : stages.length || 1;
-    const cardH = cfg.isTutorial || cfg.dualLane ? 74 : 52;
+    const totalSteps = cfg.dualLane
+      ? state.viaducts.length
+      : cfg.chainedMaze
+        ? 4
+        : stages.length || 1;
+    const cardH = cfg.isTutorial || cfg.dualLane || cfg.chainedMaze ? 74 : 52;
 
     ctx.save();
     ctx.fillStyle = "rgba(18, 14, 10, 0.84)";
@@ -2303,10 +2335,20 @@
       const pipY = 76;
       const done = cfg.dualLane
         ? Boolean(state.viaducts[i] && state.viaducts[i].active)
-        : i < state.alignmentStageIndex || state.viaductActive;
+        : cfg.chainedMaze
+          ? i === 0
+            ? state.objectives.hopperPurged
+            : i === 1
+              ? Boolean(state.viaducts[0] && state.viaducts[0].active)
+              : i === 2
+                ? Boolean(state.viaducts[1] && state.viaducts[1].active)
+                : state.objectives.beaconReached
+          : i < state.alignmentStageIndex || state.viaductActive;
       const active = cfg.dualLane
         ? !done
-        : i === state.alignmentStageIndex && !state.viaductActive;
+        : cfg.chainedMaze
+          ? !done && (i === 0 || (i === 1 && state.objectives.hopperPurged) || (i === 2 && Boolean(state.viaducts[0] && state.viaducts[0].active)) || (i === 3 && Boolean(state.viaducts[1] && state.viaducts[1].active)))
+          : i === state.alignmentStageIndex && !state.viaductActive;
       ctx.fillStyle = done ? "#58d68d" : active ? "#ffd166" : "#2f261c";
       ctx.beginPath();
       ctx.arc(pipX, pipY, 9, 0, Math.PI * 2);
@@ -2328,13 +2370,15 @@
       ? `LEVEL 1 – SILO TRAINING (${Math.min(totalSteps, state.alignmentStageIndex + 1)}/${totalSteps})`
       : cfg.dualLane
         ? `LEVEL 2 – SPLIT LANE CHALLENGE`
-        : `LEVEL ${cfg.id} – ${cfg.name.toUpperCase()} (${Math.min(totalSteps, state.alignmentStageIndex + 1)}/${totalSteps})`;
+        : cfg.chainedMaze
+          ? `LEVEL 3 – HOPPER MAZE`
+          : `LEVEL ${cfg.id} – ${cfg.name.toUpperCase()} (${Math.min(totalSteps, state.alignmentStageIndex + 1)}/${totalSteps})`;
     ctx.fillText(header, 32, 81);
 
     ctx.fillStyle = "#f4ead5";
     ctx.font = "600 12px Segoe UI, sans-serif";
     let line1 = "";
-    if (cfg.dualLane) {
+    if (cfg.dualLane || cfg.chainedMaze) {
       const scopeBadges = state.scopes
         .map((s) => `${s.id}:${s.aligned ? "✓" : "○"}`)
         .join("  ");
@@ -2378,6 +2422,14 @@
         ctx.fillStyle = ratio < 0.3 ? "#f05d4e" : "#ffd166";
         ctx.fillRect(32, 129, 490 * ratio, 5);
       }
+    } else if (cfg.chainedMaze) {
+      ctx.fillStyle = "#b09f82";
+      ctx.font = "500 11px Segoe UI, sans-serif";
+      ctx.fillText(
+        "1) Purge Auger  2) Align A&B -> V1  3) Align C&D -> V2 (Upper/Lower maze)  4) Beacon",
+        32,
+        122
+      );
     }
     ctx.restore();
   }
