@@ -37,9 +37,9 @@
     chasmFallY: 685
   });
 
-  // Extension hooks reserved for Phases 13–20
+  // Extension hooks reserved for Phases 14–20
   const PHASE_REGISTRY = Object.freeze({
-    currentPhase: 13,
+    currentPhase: 14,
     totalPlannedPhases: 20,
     modules: {
       physics: true,
@@ -58,7 +58,8 @@
       hopperMazeLevel3: true,
       laserViaductNetwork: true,
       sightCalibration: true,
-      chromaticElevatorsLevel4: true
+      chromaticElevatorsLevel4: true,
+      barrierCycleSystem: true
     }
   });
 
@@ -287,6 +288,7 @@
       barriers: [
         { id: "bar-red", color: "red", label: "RED BARRIER", x: 285, y: 470, w: 18, h: 90, unlockedByHopper: "hopper-4a" },
         { id: "bar-amber", color: "amber", label: "AMBER BARRIER", x: 540, y: 470, w: 18, h: 90, unlockedByViaduct: "v1" },
+        { id: "bar-cycle-1", cycling: true, color: "red", label: "CYCLE GATE", x: 790, y: 470, w: 18, h: 90, cycleDurations: { red: 2.6, amber: 1.4, cyan: 4.0 }, phaseOffset: 0.5, blocksViaduct: "v2" },
         { id: "bar-cyan", color: "cyan", label: "CYAN BARRIER", x: 1020, y: 470, w: 18, h: 90, unlockedByViaduct: "v2" }
       ],
       hoppers: [
@@ -367,6 +369,7 @@
     hudProgressFill: document.getElementById("hud-progress-fill"),
     hudAngleReadout: document.getElementById("hud-angle-readout"),
     hudNetwork: document.getElementById("hud-network"),
+    hudBarrierStatus: document.getElementById("hud-barrier-status"),
     hudHopperStatus: document.getElementById("hud-hopper-status"),
     hudStatus: document.getElementById("hud-status"),
     footerHint: document.getElementById("footer-hint"),
@@ -498,7 +501,11 @@
     state.chasms = cfg.chasms.map((c) => ({ ...c }));
     state.barriers = (cfg.barriers || []).map((b) => ({
       ...b,
-      active: true
+      active: true,
+      cycleState: b.cycling ? "RED" : b.color.toUpperCase(),
+      cycleRemaining: 0,
+      cycleRatio: 0,
+      openProgress: 0
     }));
     state.hoppers = cfg.hoppers.map((h) => ({
       ...h,
@@ -760,6 +767,24 @@
     } else {
       ui.hudNetwork.textContent = `0/${totalLinks} OFFLINE`;
       ui.hudNetwork.classList.add("status-ready");
+    }
+
+    // Update HUD barrier state
+    const cyclingBarrier = state.barriers.find((b) => b.cycling);
+    const activeStaticBarrier = state.barriers.find((b) => !b.cycling && b.active);
+    ui.hudBarrierStatus.className = "hud-value";
+    if (cyclingBarrier) {
+      const rem = (cyclingBarrier.cycleRemaining || 0).toFixed(1);
+      ui.hudBarrierStatus.textContent = `${cyclingBarrier.cycleState} (${rem}s)`;
+      if (cyclingBarrier.cycleState === "RED") ui.hudBarrierStatus.classList.add("status-danger");
+      else if (cyclingBarrier.cycleState === "AMBER") ui.hudBarrierStatus.classList.add("status-ready");
+      else ui.hudBarrierStatus.classList.add("status-clear");
+    } else if (activeStaticBarrier) {
+      ui.hudBarrierStatus.textContent = `${activeStaticBarrier.color.toUpperCase()} LOCK`;
+      ui.hudBarrierStatus.classList.add("status-ready");
+    } else {
+      ui.hudBarrierStatus.textContent = "CLEAR";
+      ui.hudBarrierStatus.classList.add("status-clear");
     }
 
     ui.hudStatus.className = "hud-value";
@@ -1430,7 +1455,67 @@
       }
     }
 
-    // Independent viaduct activation (supports single or dual-lane viaducts)
+    // Update chromatic barriers (both static unlockable & cycling RED -> AMBER -> CYAN)
+    for (const b of state.barriers) {
+      if (b.cycling && b.cycleDurations) {
+        const dRed = b.cycleDurations.red || 2.5;
+        const dAmber = b.cycleDurations.amber || 1.4;
+        const dCyan = b.cycleDurations.cyan || 3.5;
+        const period = dRed + dAmber + dCyan;
+        const t = (state.elapsedTime + (b.phaseOffset || 0)) % period;
+
+        let nextState = "RED";
+        let rem = dRed - t;
+        let ratio = t / dRed;
+        if (t >= dRed && t < dRed + dAmber) {
+          nextState = "AMBER";
+          rem = dRed + dAmber - t;
+          ratio = (t - dRed) / dAmber;
+        } else if (t >= dRed + dAmber) {
+          nextState = "CYAN";
+          rem = period - t;
+          ratio = (t - dRed - dAmber) / dCyan;
+        }
+
+        if (b.cycleState !== nextState) {
+          b.cycleState = nextState;
+          b.color = nextState.toLowerCase();
+          statusDirty = true;
+        }
+        b.cycleRemaining = Math.max(0, rem);
+        b.cycleRatio = Math.max(0, Math.min(1, ratio));
+        b.active = nextState !== "CYAN";
+        b.openProgress = Math.max(
+          0,
+          Math.min(1, (b.openProgress || 0) + (b.active ? -dt * 5 : dt * 5))
+        );
+      } else {
+        let shouldUnlock = false;
+        if (b.unlockedByHopper) {
+          const h = state.hoppers.find((item) => item.id === b.unlockedByHopper);
+          if (h && h.purged) shouldUnlock = true;
+        }
+        if (b.unlockedByViaduct) {
+          const v = state.viaducts.find((item) => item.id === b.unlockedByViaduct);
+          if (v && v.active) shouldUnlock = true;
+        }
+        if (b.active && shouldUnlock) {
+          b.active = false;
+          state.statusToast = `${b.label} Lowered! Path cleared.`;
+          state.statusToastTimer = 2.4;
+          statusDirty = true;
+        } else if (!b.active && !shouldUnlock && b.unlockedByViaduct) {
+          b.active = true;
+          statusDirty = true;
+        }
+        b.openProgress = Math.max(
+          0,
+          Math.min(1, (b.openProgress || 0) + (b.active ? -dt * 5 : dt * 5))
+        );
+      }
+    }
+
+    // Independent viaduct activation (supports single, dual-lane, and barrier-gated viaducts)
     const isFinalStage = !hasStages || (currentStage && currentStage.isFinalViaduct);
     let allViaductsActive = state.viaducts.length > 0;
     for (const v of state.viaducts) {
@@ -1441,10 +1526,13 @@
       const depReady =
         !v.dependsOn ||
         state.viaducts.some((dep) => dep.id === v.dependsOn && dep.active);
+      const barrierBlocked = state.barriers.some(
+        (b) => b.blocksViaduct === v.id && b.active
+      );
       const scopesReady = reqScopes.length > 0 && reqScopes.every((s) => s.aligned);
 
       const wasVActive = v.active;
-      v.active = isFinalStage && hopperReady && depReady && scopesReady;
+      v.active = isFinalStage && hopperReady && depReady && !barrierBlocked && scopesReady;
       if (v.active) {
         v.power = Math.min(1, v.power + dt * 3.5);
         v.connectAnim = Math.min(1, v.connectAnim + dt * 2.4);
@@ -1469,29 +1557,7 @@
       state.viaductConnectAnim = state.viaducts[0].connectAnim;
     }
 
-    // Update chromatic barriers
-    for (const b of state.barriers) {
-      let shouldUnlock = false;
-      if (b.unlockedByHopper) {
-        const h = state.hoppers.find((item) => item.id === b.unlockedByHopper);
-        if (h && h.purged) shouldUnlock = true;
-      }
-      if (b.unlockedByViaduct) {
-        const v = state.viaducts.find((item) => item.id === b.unlockedByViaduct);
-        if (v && v.active) shouldUnlock = true;
-      }
-      if (b.active && shouldUnlock) {
-        b.active = false;
-        state.statusToast = `${b.label} Lowered! Path cleared.`;
-        state.statusToastTimer = 2.4;
-        statusDirty = true;
-      } else if (!b.active && !shouldUnlock && b.unlockedByViaduct) {
-        b.active = true;
-        statusDirty = true;
-      }
-    }
-
-    if (statusDirty) updateHUD();
+    if (statusDirty || state.barriers.some((b) => b.cycling)) updateHUD();
   }
 
   function updateHoppers(dt) {
@@ -2710,11 +2776,14 @@
       const depBlocked =
         v.dependsOn &&
         !state.viaducts.some((dep) => dep.id === v.dependsOn && dep.active);
+      const barrierBlocked = state.barriers.some(
+        (b) => b.blocksViaduct === v.id && b.active
+      );
       ctx.save();
       if (!v.active) {
         // Disconnected route dashed guide
         ctx.setLineDash([6, 8]);
-        ctx.strokeStyle = depBlocked
+        ctx.strokeStyle = depBlocked || barrierBlocked
           ? "rgba(240, 93, 78, 0.45)"
           : "rgba(240, 168, 48, 0.34)";
         ctx.lineWidth = 2;
@@ -2724,11 +2793,15 @@
         ctx.stroke();
         ctx.setLineDash([]);
 
-        ctx.fillStyle = depBlocked ? "rgba(240, 93, 78, 0.85)" : "rgba(240, 168, 48, 0.82)";
+        ctx.fillStyle = depBlocked || barrierBlocked ? "rgba(240, 93, 78, 0.85)" : "rgba(240, 168, 48, 0.82)";
         ctx.font = "700 10px Segoe UI, sans-serif";
         ctx.textAlign = "center";
         ctx.fillText(
-          depBlocked ? "LOCKED (CONNECT V1 FIRST)" : "DISCONNECTED",
+          depBlocked
+            ? "LOCKED (CONNECT V1 FIRST)"
+            : barrierBlocked
+              ? "BLOCKED BY CYCLE GATE"
+              : "DISCONNECTED",
           midX,
           midY - 6
         );
@@ -2754,33 +2827,58 @@
     };
     for (const b of state.barriers) {
       const pal = palette[b.color] || palette.amber;
+      const openP = b.openProgress !== undefined ? b.openProgress : b.active ? 0 : 1;
+      const visibleH = Math.max(8, b.h * (1 - openP));
+      const drawY = b.y + (b.h - visibleH);
+
       ctx.save();
-      if (b.active) {
+      if (openP < 0.96) {
         ctx.shadowColor = pal.stroke;
         ctx.shadowBlur = 12;
         ctx.fillStyle = pal.fill;
-        ctx.fillRect(b.x, b.y, b.w, b.h);
+        ctx.fillRect(b.x, drawY, b.w, visibleH);
         ctx.strokeStyle = pal.stroke;
         ctx.lineWidth = 2;
-        ctx.strokeRect(b.x, b.y, b.w, b.h);
+        ctx.strokeRect(b.x, drawY, b.w, visibleH);
 
         // Animated horizontal laser grid bars
         const offset = (state.animTime * 28) % 14;
-        for (let gy = b.y + offset; gy < b.y + b.h; gy += 14) {
+        for (let gy = drawY + offset; gy < drawY + visibleH; gy += 14) {
           ctx.beginPath();
           ctx.moveTo(b.x + 2, gy);
           ctx.lineTo(b.x + b.w - 2, gy);
           ctx.stroke();
         }
         ctx.shadowBlur = 0;
+      } else {
+        ctx.globalAlpha = 0.32;
+        ctx.fillStyle = "#2b251e";
+        ctx.fillRect(b.x, b.y + b.h - 10, b.w, 10);
+      }
+
+      // Warning lamp & cycle countdown for cycling barriers
+      if (b.cycling) {
+        const blink = 0.5 + 0.5 * Math.sin(state.animTime * (b.cycleState === "AMBER" ? 16 : 6));
+        ctx.fillStyle =
+          b.cycleState === "CYAN"
+            ? "#38e4d8"
+            : b.cycleState === "AMBER"
+              ? `rgba(255, 209, 102, ${0.4 + blink * 0.6})`
+              : "#f05d4e";
+        ctx.beginPath();
+        ctx.arc(b.x + b.w / 2, b.y - 22, 5, 0, Math.PI * 2);
+        ctx.fill();
+
+        const rem = (b.cycleRemaining || 0).toFixed(1);
+        ctx.fillStyle = pal.text;
+        ctx.font = "700 10px Segoe UI, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(`${b.cycleState} ${rem}s`, b.x + b.w / 2, b.y - 8);
+      } else if (b.active) {
         ctx.fillStyle = pal.text;
         ctx.font = "700 10px Segoe UI, sans-serif";
         ctx.textAlign = "center";
         ctx.fillText(b.label, b.x + b.w / 2, b.y - 8);
-      } else {
-        ctx.globalAlpha = 0.28;
-        ctx.fillStyle = "#2b251e";
-        ctx.fillRect(b.x, b.y + b.h - 10, b.w, 10);
       }
       ctx.restore();
     }
