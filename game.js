@@ -37,9 +37,9 @@
     chasmFallY: 685
   });
 
-  // Extension hooks reserved for Phases 16–20
+  // Extension hooks reserved for Phases 17–20
   const PHASE_REGISTRY = Object.freeze({
-    currentPhase: 16,
+    currentPhase: 17,
     totalPlannedPhases: 20,
     modules: {
       physics: true,
@@ -61,7 +61,8 @@
       chromaticElevatorsLevel4: true,
       barrierCycleSystem: true,
       dualTargetTiming: true,
-      grandGrainCrossingLevel5: true
+      grandGrainCrossingLevel5: true,
+      grandMasterPuzzle: true
     }
   });
 
@@ -561,6 +562,8 @@
       windowMax: 18.0,
       failedCount: 0
     };
+    state.masterStage = 1;
+    state.masterFinalUnlocked = false;
     state.particles = createGrainParticles();
     state.statusToast = cfg.isTutorial
       ? "Level 1 – Silo Training: Align Scope A to 0.0° to begin!"
@@ -722,7 +725,13 @@
       const stage = cfg.alignmentStages[state.alignmentStageIndex];
       if (state.objectives.beaconReached) {
         objectiveText = "All 3 Silo Training objectives complete!";
-      } else if (state.viaductActive) {
+      } else if (cfg.grandFinale && state.masterFinalUnlocked) {
+      ui.hudStatus.textContent = "MASTER 3/3 • CROSS!";
+      ui.hudStatus.classList.add("status-clear");
+    } else if (cfg.grandFinale) {
+      ui.hudStatus.textContent = `MASTER ${state.masterStage || 1}/3 (${alignedCount}/${requiredScopes.length})`;
+      ui.hudStatus.classList.add("status-active");
+    } else if (state.viaductActive) {
         objectiveText = "3/3: Viaduct Locked! Cross to the East Survey Beacon";
       } else if (stage) {
         objectiveText = stage.label;
@@ -833,6 +842,12 @@
     } else if (cfg.dualLane && state.sync.windowTimer > 0 && !state.sync.allSynced) {
       ui.hudStatus.textContent = `SYNC: ${state.sync.windowTimer.toFixed(1)}s`;
       ui.hudStatus.classList.add(state.sync.windowTimer < 5 ? "status-danger" : "status-ready");
+    } else if (cfg.grandFinale && state.masterFinalUnlocked) {
+      ui.hudStatus.textContent = "MASTER 3/3 • CROSS!";
+      ui.hudStatus.classList.add("status-clear");
+    } else if (cfg.grandFinale) {
+      ui.hudStatus.textContent = `MASTER ${state.masterStage || 1}/3 (${alignedCount}/${requiredScopes.length})`;
+      ui.hudStatus.classList.add("status-active");
     } else if (state.viaductActive) {
       ui.hudStatus.textContent = cfg.dualLane ? "DUAL-SYNCED ✓" : "VIADUCT LOCKED";
       ui.hudStatus.classList.add("status-clear");
@@ -1009,6 +1024,10 @@
     state.alignmentStageIndex = 0;
     const initialStage = cfg.alignmentStages ? cfg.alignmentStages[0] : null;
     state.scopes.forEach((s, i) => {
+      // Preserve completed Master Stage 1 scopes when retrying Stage 2 in Level 5
+      if (cfg.grandFinale && state.masterStage >= 2 && (s.id === "A" || s.id === "B")) {
+        return;
+      }
       s.angleDeg = cfg.scopes[i].angleDeg;
       s.targetDeg =
         initialStage && initialStage.targets[s.id] !== undefined
@@ -1017,18 +1036,22 @@
       s.toleranceDeg =
         initialStage && initialStage.toleranceDeg
           ? initialStage.toleranceDeg
-          : PHYSICS.alignToleranceDeg;
+          : cfg.scopes[i].toleranceDeg || PHYSICS.alignToleranceDeg;
       s.stageRequired = initialStage ? initialStage.targets[s.id] !== undefined : true;
       s.aligned = false;
       s.nearAligned = false;
       s.invalidAngle = false;
       s.lockFlash = 0;
     });
-    state.viaductActive = false;
-    state.viaductConnectAnim = 0;
-    state.objectives.viaductAligned = false;
-    state.statusToast = "Alignment sequence reset to Stage 1.";
-    state.statusToastTimer = 2.2;
+    if (!cfg.grandFinale || state.masterStage < 2) {
+      state.viaductActive = false;
+      state.viaductConnectAnim = 0;
+      state.objectives.viaductAligned = false;
+    }
+    state.statusToast = cfg.grandFinale && state.masterStage >= 2
+      ? "Master Stage 2 optics reset (Stage 1 & progress preserved)."
+      : "Alignment sequence reset to Stage 1.";
+    state.statusToastTimer = 2.4;
     updateHUD();
   }
 
@@ -1561,9 +1584,9 @@
       const depReady =
         !v.dependsOn ||
         state.viaducts.some((dep) => dep.id === v.dependsOn && dep.active);
-      const barrierBlocked = state.barriers.some(
-        (b) => b.blocksViaduct === v.id && b.active
-      );
+      const barrierBlocked =
+        !state.masterFinalUnlocked &&
+        state.barriers.some((b) => b.blocksViaduct === v.id && b.active);
       const scopesReady = reqScopes.length > 0 && reqScopes.every((s) => s.aligned);
 
       const wasVActive = v.active;
@@ -1573,8 +1596,17 @@
         v.connectAnim = Math.min(1, v.connectAnim + dt * 2.4);
         if (!wasVActive) {
           v.connectAnim = 0.05;
-          state.statusToast = `${v.label} Stabilized!`;
-          state.statusToastTimer = 2.8;
+          if (cfg.grandFinale && v.id === "v1" && state.masterStage === 1) {
+            state.masterStage = 2;
+            state.statusToast = "Master Stage 1/3 Complete! Cross V1 to Central Skywalk.";
+          } else if (cfg.grandFinale && v.id === "v2" && !state.masterFinalUnlocked) {
+            state.masterStage = 3;
+            state.masterFinalUnlocked = true;
+            state.statusToast = "Master Stage 2/3 Complete! Final Crossing & Master Beacon Unlocked!";
+          } else {
+            state.statusToast = `${v.label} Stabilized!`;
+          }
+          state.statusToastTimer = 3.0;
           statusDirty = true;
         }
       } else {
@@ -2498,6 +2530,9 @@
   }
 
   function drawBeacon() {
+    const cfg = LEVEL_CONFIGS[state.levelIndex];
+    const isGrand = Boolean(cfg && cfg.grandFinale);
+
     for (const b of state.targets) {
       // Base pedestal
       ctx.fillStyle = "#4f3e2b";
@@ -2505,11 +2540,28 @@
       ctx.fillStyle = "#7a6142";
       ctx.fillRect(b.x + 8, b.y + 18, b.w - 16, b.h - 32);
 
+      // Master Target glowing aura in Level 5
+      if (isGrand) {
+        ctx.save();
+        ctx.shadowColor = state.masterFinalUnlocked ? "#38e4d8" : "#ffd166";
+        ctx.shadowBlur = state.masterFinalUnlocked ? 20 : 10;
+        ctx.strokeStyle = state.masterFinalUnlocked
+          ? "rgba(56, 228, 216, 0.75)"
+          : "rgba(255, 209, 102, 0.45)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(b.x + b.w / 2, b.y + 18, 24 + Math.sin(state.animTime * 4) * 3, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       // Rotating crystal prism (bright cyan/green when reached)
       const pulse = b.reached ? 1 : 0.65 + 0.35 * Math.sin(state.animTime * 4);
       ctx.fillStyle = b.reached
         ? "rgba(56, 228, 216, 0.95)"
-        : `rgba(88, 214, 141, ${pulse})`;
+        : isGrand && !state.masterFinalUnlocked
+          ? `rgba(255, 209, 102, ${pulse})`
+          : `rgba(88, 214, 141, ${pulse})`;
       ctx.beginPath();
       ctx.moveTo(b.x + b.w / 2, b.y);
       ctx.lineTo(b.x + b.w - 8, b.y + 18);
@@ -2518,14 +2570,21 @@
       ctx.closePath();
       ctx.fill();
 
-      ctx.fillStyle = b.reached ? "#38e4d8" : "#58d68d";
+      ctx.fillStyle = b.reached
+        ? "#38e4d8"
+        : isGrand && !state.masterFinalUnlocked
+          ? "#ffd166"
+          : "#58d68d";
       ctx.font = "700 12px Segoe UI, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(
-        b.reached ? `${b.label} ✓` : b.label,
-        b.x + b.w / 2,
-        b.y - 10
-      );
+      const labelText = isGrand
+        ? state.masterFinalUnlocked
+          ? "GRAND MASTER BEACON"
+          : "MASTER TARGET (LOCKED)"
+        : b.reached
+          ? `${b.label} ✓`
+          : b.label;
+      ctx.fillText(labelText, b.x + b.w / 2, b.y - 10);
     }
   }
 
