@@ -37,9 +37,9 @@
     chasmFallY: 685
   });
 
-  // Extension hooks reserved for Phases 7–20
+  // Extension hooks reserved for Phases 8–20
   const PHASE_REGISTRY = Object.freeze({
-    currentPhase: 7,
+    currentPhase: 8,
     totalPlannedPhases: 20,
     modules: {
       physics: true,
@@ -52,7 +52,8 @@
       viaductAlignment: true,
       siloTrainingLevel1: true,
       precisionAlignment: true,
-      splitLaneLevel2: true
+      splitLaneLevel2: true,
+      dualLaneSync: true
     }
   });
 
@@ -415,6 +416,14 @@
     viaducts: [],
     beacon: null,
     targets: [],
+    sync: {
+      upperSynced: false,
+      lowerSynced: false,
+      allSynced: false,
+      windowTimer: 0,
+      windowMax: 18.0,
+      failedCount: 0
+    },
     particles: [],
     grainStreams: [],
     keys: Object.create(null),
@@ -523,6 +532,14 @@
       reached: false
     }));
     state.beacon = state.targets[0] || null;
+    state.sync = {
+      upperSynced: false,
+      lowerSynced: false,
+      allSynced: false,
+      windowTimer: 0,
+      windowMax: 18.0,
+      failedCount: 0
+    };
     state.particles = createGrainParticles();
     state.statusToast = cfg.isTutorial
       ? "Level 1 – Silo Training: Align Scope A to 0.0° to begin!"
@@ -676,8 +693,11 @@
     } else if (state.mode === GAME_STATES.PAUSED) {
       ui.hudStatus.textContent = "PAUSED";
       ui.hudStatus.classList.add("status-ready");
+    } else if (cfg.dualLane && state.sync.windowTimer > 0 && !state.sync.allSynced) {
+      ui.hudStatus.textContent = `SYNC: ${state.sync.windowTimer.toFixed(1)}s`;
+      ui.hudStatus.classList.add(state.sync.windowTimer < 5 ? "status-danger" : "status-ready");
     } else if (state.viaductActive) {
-      ui.hudStatus.textContent = "VIADUCT LOCKED";
+      ui.hudStatus.textContent = cfg.dualLane ? "DUAL-SYNCED ✓" : "VIADUCT LOCKED";
       ui.hudStatus.classList.add("status-clear");
     } else if (requiredScopes.some((s) => s.nearAligned) && !anyInvalid) {
       ui.hudStatus.textContent = `SCOPE ${state.activeScopeId} • NEAR LOCK`;
@@ -891,6 +911,12 @@
       updateHUD();
     } else if (key === "4" && state.scopes.some((s) => s.id === "D")) {
       state.activeScopeId = "D";
+      updateHUD();
+    } else if (key === "u" && state.scopes.some((s) => s.lane === "upper")) {
+      state.activeScopeId = state.activeScopeId === "A" ? "B" : "A";
+      updateHUD();
+    } else if (key === "l" && state.scopes.some((s) => s.lane === "lower")) {
+      state.activeScopeId = state.activeScopeId === "C" ? "D" : "C";
       updateHUD();
     } else if (key === "x") {
       resetScopeAngles();
@@ -1225,6 +1251,58 @@
         state.statusToastTimer = 3.2;
         statusDirty = true;
         allAligned = false;
+      }
+    }
+
+    // Dual-lane timing synchronization system (Level 2)
+    if (cfg.dualLane) {
+      const upperScopes = state.scopes.filter((s) => s.lane === "upper");
+      const lowerScopes = state.scopes.filter((s) => s.lane === "lower");
+      const upperReady = upperScopes.length > 0 && upperScopes.every((s) => s.aligned);
+      const lowerReady =
+        state.objectives.hopperPurged &&
+        lowerScopes.length > 0 &&
+        lowerScopes.every((s) => s.aligned);
+
+      state.sync.upperSynced = upperReady;
+      state.sync.lowerSynced = lowerReady;
+
+      if (!state.sync.allSynced) {
+        if (upperReady && lowerReady) {
+          state.sync.allSynced = true;
+          state.sync.windowTimer = 0;
+          state.statusToast = "Dual-Lane Synchronized! Both Laser Viaducts stabilized.";
+          state.statusToastTimer = 3.2;
+          statusDirty = true;
+        } else if (upperReady || lowerReady) {
+          if (state.sync.windowTimer <= 0) {
+            state.sync.windowTimer = state.sync.windowMax;
+            const syncedLane = upperReady ? "Upper" : "Lower";
+            const otherLane = upperReady ? "Lower" : "Upper";
+            state.statusToast = `${syncedLane} Lane Synced! Align ${otherLane} Lane within ${state.sync.windowMax.toFixed(0)}s.`;
+            state.statusToastTimer = 2.8;
+          } else {
+            state.sync.windowTimer = Math.max(0, state.sync.windowTimer - dt);
+            if (state.sync.windowTimer <= 0) {
+              // Fair synchronization timeout: nudge first synced lane so player can retry without full restart
+              state.sync.failedCount += 1;
+              const resetTarget = upperReady ? upperScopes[1] : lowerScopes[1];
+              if (resetTarget) {
+                resetTarget.angleDeg = Math.max(
+                  resetTarget.minDeg,
+                  Math.min(resetTarget.maxDeg, resetTarget.targetDeg + 9)
+                );
+                resetTarget.aligned = false;
+              }
+              state.statusToast = "Sync Window Expired! Re-align lane to retry (no level restart needed).";
+              state.statusToastTimer = 3.4;
+            }
+          }
+          statusDirty = true;
+        } else if (state.sync.windowTimer > 0) {
+          state.sync.windowTimer = 0;
+          statusDirty = true;
+        }
       }
     }
 
@@ -2279,15 +2357,66 @@
         122
       );
     } else if (cfg.dualLane) {
-      ctx.fillStyle = "#b09f82";
-      ctx.font = "500 11px Segoe UI, sans-serif";
-      ctx.fillText(
-        "Upper Lane (A&B) -> Upper Target  |  Lower Lane (Purge #2A, C&D) -> Lower Target",
-        32,
-        122
-      );
+      const syncText = state.sync.allSynced
+        ? "DUAL-LANE SYNCHRONIZED ✓ — Cross both viaducts!"
+        : state.sync.windowTimer > 0
+          ? `SYNC WINDOW: ${state.sync.windowTimer.toFixed(1)}s — Align second lane now! (U/L switch)`
+          : "Upper (U: A&B) & Lower (L: Purge #2A, C&D) — Sync both lanes!";
+      ctx.fillStyle = state.sync.allSynced
+        ? "#58d68d"
+        : state.sync.windowTimer > 0 && state.sync.windowTimer < 5
+          ? "#f05d4e"
+          : "#b09f82";
+      ctx.font = "600 11px Segoe UI, sans-serif";
+      ctx.fillText(syncText, 32, 122);
+
+      // Visible sync countdown progress bar
+      if (state.sync.windowTimer > 0 && !state.sync.allSynced) {
+        const ratio = Math.max(0, state.sync.windowTimer / state.sync.windowMax);
+        ctx.fillStyle = "#14100c";
+        ctx.fillRect(32, 129, 490, 5);
+        ctx.fillStyle = ratio < 0.3 ? "#f05d4e" : "#ffd166";
+        ctx.fillRect(32, 129, 490 * ratio, 5);
+      }
     }
     ctx.restore();
+  }
+
+  function drawSyncLinks() {
+    const cfg = LEVEL_CONFIGS[state.levelIndex];
+    if (!cfg || !cfg.dualLane) return;
+
+    const sA = state.scopes.find((s) => s.id === "A");
+    const sB = state.scopes.find((s) => s.id === "B");
+    const sC = state.scopes.find((s) => s.id === "C");
+    const sD = state.scopes.find((s) => s.id === "D");
+
+    const drawRelayBeam = (p1, p2, active, synced) => {
+      if (!p1 || !p2) return;
+      ctx.save();
+      ctx.setLineDash(active ? [10, 6] : [4, 10]);
+      ctx.lineDashOffset = -state.animTime * (active ? 48 : 14);
+      ctx.strokeStyle = synced
+        ? "rgba(56, 228, 216, 0.78)"
+        : active
+          ? "rgba(88, 214, 141, 0.55)"
+          : "rgba(176, 159, 130, 0.16)";
+      ctx.lineWidth = active ? 2.5 : 1.5;
+      ctx.beginPath();
+      ctx.moveTo(p1.x, p1.y - 24);
+      ctx.lineTo(p2.x, p2.y - 24);
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    // Horizontal lane relay paths
+    drawRelayBeam(sA, sB, state.sync.upperSynced, state.sync.allSynced);
+    drawRelayBeam(sC, sD, state.sync.lowerSynced, state.sync.allSynced);
+
+    // Cross-lane vertical synchronization conduit
+    if (sB && sD) {
+      drawRelayBeam(sB, sD, state.sync.upperSynced || state.sync.lowerSynced, state.sync.allSynced);
+    }
   }
 
   function render() {
@@ -2296,6 +2425,7 @@
     drawChasms();
     drawPlatforms();
     drawHoppers();
+    drawSyncLinks();
     drawViaduct();
     drawScopes();
     drawBeacon();
