@@ -37,9 +37,9 @@
     chasmFallY: 685
   });
 
-  // Extension hooks reserved for Phases 10–20
+  // Extension hooks reserved for Phases 11–20
   const PHASE_REGISTRY = Object.freeze({
-    currentPhase: 10,
+    currentPhase: 11,
     totalPlannedPhases: 20,
     modules: {
       physics: true,
@@ -55,7 +55,8 @@
       precisionAlignment: true,
       splitLaneLevel2: true,
       dualLaneSync: true,
-      hopperMazeLevel3: true
+      hopperMazeLevel3: true,
+      laserViaductNetwork: true
     }
   });
 
@@ -362,6 +363,7 @@
     hudProgressText: document.getElementById("hud-progress-text"),
     hudProgressFill: document.getElementById("hud-progress-fill"),
     hudAngleReadout: document.getElementById("hud-angle-readout"),
+    hudNetwork: document.getElementById("hud-network"),
     hudHopperStatus: document.getElementById("hud-hopper-status"),
     hudStatus: document.getElementById("hud-status"),
     footerHint: document.getElementById("footer-hint"),
@@ -708,6 +710,21 @@
         else if (activeScope.invalidAngle) ui.hudAngleReadout.classList.add("status-danger");
         else ui.hudAngleReadout.classList.add("status-active");
       }
+    }
+
+    // Update HUD network progress
+    const activeLinks = state.viaducts.filter((v) => v.active).length;
+    const totalLinks = state.viaducts.length || 1;
+    ui.hudNetwork.className = "hud-value";
+    if (activeLinks >= totalLinks) {
+      ui.hudNetwork.textContent = `${activeLinks}/${totalLinks} ONLINE ✓`;
+      ui.hudNetwork.classList.add("status-clear");
+    } else if (activeLinks > 0) {
+      ui.hudNetwork.textContent = `${activeLinks}/${totalLinks} LINKED`;
+      ui.hudNetwork.classList.add("status-active");
+    } else {
+      ui.hudNetwork.textContent = `0/${totalLinks} OFFLINE`;
+      ui.hudNetwork.classList.add("status-ready");
     }
 
     ui.hudStatus.className = "hud-value";
@@ -2171,33 +2188,49 @@
             : isSelected
               ? "#ffd166"
               : "#b09f82";
+      const seqBlocked =
+        s.dependsOnViaduct &&
+        !state.viaducts.some((v) => v.id === s.dependsOnViaduct && v.active);
       const badge = s.stageRequired === false
         ? `${s.label} (STANDBY)`
-        : !unlocked
-          ? `${s.label} (LOCKED)`
-          : s.aligned
-            ? `${s.label} ✓ (${s.angleDeg.toFixed(1)}°)`
-            : s.nearAligned
-              ? `${s.label} ${s.angleDeg.toFixed(1)}° • NEAR LOCK`
-              : s.invalidAngle
-                ? `${s.label} ${s.angleDeg.toFixed(1)}° • OFF-AXIS`
-                : `${isSelected ? `[${s.id}] ` : ""}${s.label} ${s.angleDeg.toFixed(1)}° → ${s.targetDeg.toFixed(1)}°`;
+        : seqBlocked
+          ? `${s.label} (LOCKED: V1 FIRST)`
+          : !unlocked
+            ? `${s.label} (LOCKED)`
+            : s.aligned
+              ? `${s.label} ✓ (${s.angleDeg.toFixed(1)}°)`
+              : s.nearAligned
+                ? `${s.label} ${s.angleDeg.toFixed(1)}° • NEAR LOCK`
+                : s.invalidAngle
+                  ? `${s.label} ${s.angleDeg.toFixed(1)}° • OFF-AXIS`
+                  : `${isSelected ? `[${s.id}] ` : ""}${s.label} ${s.angleDeg.toFixed(1)}° → ${s.targetDeg.toFixed(1)}°`;
       ctx.fillText(badge, s.x, s.y - 46);
     }
   }
 
   function drawViaduct() {
     for (const v of state.viaducts) {
+      const depBlocked =
+        v.dependsOn &&
+        !state.viaducts.some((dep) => dep.id === v.dependsOn && dep.active);
+
       // Pylon anchors on both sides of the chasm
       ctx.fillStyle = "#5b4933";
       ctx.fillRect(v.x1 - 10, v.y - 22, 14, 28);
       ctx.fillRect(v.x2 - 4, v.y - 22, 14, 28);
 
-      ctx.fillStyle = v.active ? "#38e4d8" : "#f0a830";
+      // Glowing connection nodes
+      ctx.save();
+      if (v.active) {
+        ctx.shadowColor = "#38e4d8";
+        ctx.shadowBlur = 14;
+      }
+      ctx.fillStyle = v.active ? "#38e4d8" : depBlocked ? "#f05d4e" : "#f0a830";
       ctx.beginPath();
-      ctx.arc(v.x1 - 3, v.y - 10, 5, 0, Math.PI * 2);
-      ctx.arc(v.x2 + 3, v.y - 10, 5, 0, Math.PI * 2);
+      ctx.arc(v.x1 - 3, v.y - 10, v.active ? 6 : 5, 0, Math.PI * 2);
+      ctx.arc(v.x2 + 3, v.y - 10, v.active ? 6 : 5, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
 
       if (v.power <= 0.01) continue;
 
@@ -2207,16 +2240,23 @@
       ctx.globalAlpha = v.power;
 
       // Outer laser glow
-      ctx.fillStyle = "rgba(56, 228, 216, 0.25)";
+      ctx.shadowColor = "#38e4d8";
+      ctx.shadowBlur = 16;
+      ctx.fillStyle = "rgba(56, 228, 216, 0.28)";
       ctx.fillRect(v.x1, v.y - 6, spanW, v.thickness + 12);
+      ctx.shadowBlur = 0;
 
       // Solid laser bridge deck
       const beamGrad = ctx.createLinearGradient(0, v.y, 0, v.y + v.thickness);
-      beamGrad.addColorStop(0, "#b8fff8");
+      beamGrad.addColorStop(0, "#d4fffb");
       beamGrad.addColorStop(0.5, "#38e4d8");
       beamGrad.addColorStop(1, "#168a84");
       ctx.fillStyle = beamGrad;
       ctx.fillRect(v.x1, v.y, spanW, v.thickness);
+
+      // Bright inner laser core line
+      ctx.fillStyle = "rgba(255, 255, 255, 0.72)";
+      ctx.fillRect(v.x1, v.y + v.thickness / 2 - 1, spanW, 2);
 
       // Animated energy truss ticks
       ctx.fillStyle = "rgba(255, 255, 255, 0.55)";
@@ -2525,11 +2565,16 @@
     for (const v of state.viaducts) {
       const midX = (v.x1 + v.x2) / 2;
       const midY = v.y;
+      const depBlocked =
+        v.dependsOn &&
+        !state.viaducts.some((dep) => dep.id === v.dependsOn && dep.active);
       ctx.save();
       if (!v.active) {
         // Disconnected route dashed guide
         ctx.setLineDash([6, 8]);
-        ctx.strokeStyle = "rgba(240, 93, 78, 0.32)";
+        ctx.strokeStyle = depBlocked
+          ? "rgba(240, 93, 78, 0.45)"
+          : "rgba(240, 168, 48, 0.34)";
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(v.x1, midY + 7);
@@ -2537,15 +2582,23 @@
         ctx.stroke();
         ctx.setLineDash([]);
 
-        ctx.fillStyle = "rgba(240, 93, 78, 0.75)";
+        ctx.fillStyle = depBlocked ? "rgba(240, 93, 78, 0.85)" : "rgba(240, 168, 48, 0.82)";
         ctx.font = "700 10px Segoe UI, sans-serif";
         ctx.textAlign = "center";
-        ctx.fillText("DISCONNECTED", midX, midY - 6);
+        ctx.fillText(
+          depBlocked ? "LOCKED (CONNECT V1 FIRST)" : "DISCONNECTED",
+          midX,
+          midY - 6
+        );
       } else {
-        ctx.fillStyle = "rgba(56, 228, 216, 0.85)";
+        ctx.fillStyle = "rgba(56, 228, 216, 0.9)";
         ctx.font = "700 10px Segoe UI, sans-serif";
         ctx.textAlign = "center";
-        ctx.fillText("ROUTE LINKED ✓", midX, midY - 10);
+        ctx.fillText(
+          state.viaductActive ? "NETWORK ONLINE ✓" : "ROUTE LINKED ✓",
+          midX,
+          midY - 10
+        );
       }
       ctx.restore();
     }
