@@ -37,9 +37,9 @@
     chasmFallY: 685
   });
 
-  // Extension hooks reserved for Phases 6–20
+  // Extension hooks reserved for Phases 7–20
   const PHASE_REGISTRY = Object.freeze({
-    currentPhase: 6,
+    currentPhase: 7,
     totalPlannedPhases: 20,
     modules: {
       physics: true,
@@ -51,7 +51,8 @@
       environmentEffects: true,
       viaductAlignment: true,
       siloTrainingLevel1: true,
-      precisionAlignment: true
+      precisionAlignment: true,
+      splitLaneLevel2: true
     }
   });
 
@@ -172,48 +173,45 @@
     },
     {
       id: 2,
-      name: "Twin Hopper Terrace",
-      subtitle: "Prepared Sector 2: Dual elevation terraces with elevated chasm.",
+      name: "Split Lane Challenge",
+      subtitle: "Level 2 – Split Lane Challenge: Connect both Upper & Lower Laser Viaducts and reach both targets.",
       isTutorial: false,
+      dualLane: true,
       tutorialHints: [
-        "Purge the auger hopper, align Scope A & B across the central shaft, and reach the beacon."
+        "Upper Lane: Align Scope A & B (1/2) to bridge Upper Chasm. Lower Lane: Purge Auger #2A & align Scope C & D (3/4)."
       ],
-      alignmentStages: [
-        {
-          label: "1/2: Calibrate Scope A (-5.0°) to Relay",
-          requiresHopper: false,
-          toleranceDeg: 3.8,
-          targets: { A: -5 },
-          completionToast: "Stage 1/2 Complete! Purge Auger #2A & lock final viaduct."
-        },
-        {
-          label: "2/2: Purge Auger & Lock Viaduct (A +11.0°, B -9.5°)",
-          requiresHopper: true,
-          toleranceDeg: 3.0,
-          targets: { A: 11, B: -9.5 },
-          isFinalViaduct: true
-        }
-      ],
-      playerStart: { x: 90, y: 512 },
+      playerStart: { x: 95, y: 512 },
       platforms: [
-        { id: "w-base", x: 40, y: 560, w: 430, h: 160, style: "terrace" },
-        { id: "w-top", x: 110, y: 440, w: 220, h: 26, style: "catwalk" },
-        { id: "w-step", x: 320, y: 500, w: 70, h: 22, style: "step" },
-        { id: "e-base", x: 840, y: 500, w: 400, h: 220, style: "terrace" }
+        { id: "w-lower", x: 40, y: 560, w: 420, h: 160, style: "terrace" },
+        { id: "e-lower", x: 810, y: 560, w: 430, h: 160, style: "terrace" },
+        { id: "step-1", x: 55, y: 480, w: 90, h: 20, style: "step" },
+        { id: "step-2", x: 145, y: 400, w: 90, h: 20, style: "step" },
+        { id: "w-upper", x: 120, y: 320, w: 310, h: 26, style: "catwalk" },
+        { id: "e-upper", x: 770, y: 320, w: 450, h: 26, style: "catwalk" }
       ],
       chasms: [
-        { x: 470, y: 500, w: 370, h: 220, label: "SHAFT B" }
+        { x: 430, y: 320, w: 340, h: 200, label: "UPPER CHASM" },
+        { x: 460, y: 560, w: 350, h: 160, label: "LOWER CHASM" }
       ],
       hoppers: [
-        { id: "hopper-2a", kind: "clogged", x: 260, y: 498, w: 62, h: 62, purged: false, purgeProgress: 0, label: "Auger #2A" },
-        { id: "hopper-2b", kind: "cycling", x: 960, y: 446, w: 56, h: 54, purged: true, cyclePeriod: 4.4, warningDuration: 1.1, activeDuration: 1.6, phaseOffset: 1.2, label: "Auger #2B" }
+        { id: "hopper-2a", kind: "clogged", x: 325, y: 498, w: 62, h: 62, purged: false, purgeProgress: 0, label: "Lower Auger #2A" },
+        { id: "hopper-2b", kind: "cycling", x: 965, y: 506, w: 56, h: 54, purged: true, moveRangeX: 48, moveSpeed: 1.5, cyclePeriod: 3.6, warningDuration: 1.0, activeDuration: 1.4, phaseOffset: 1.6, label: "Lower Mover #2B" },
+        { id: "hopper-2c", kind: "cycling", x: 930, y: 266, w: 56, h: 54, purged: true, moveRangeX: 52, moveSpeed: 1.8, cyclePeriod: 4.2, warningDuration: 1.1, activeDuration: 1.5, phaseOffset: 0.3, label: "Upper Mover #2C" }
       ],
       scopes: [
-        { id: "A", label: "Scope A", x: 195, y: 440, angleDeg: -22, targetDeg: 11, minDeg: -60, maxDeg: 60, range: 430, requiresHopperClear: false },
-        { id: "B", label: "Scope B", x: 440, y: 560, angleDeg: -35, targetDeg: -9.5, minDeg: -60, maxDeg: 45, range: 440, requiresHopperClear: true }
+        { id: "A", label: "Scope A", lane: "upper", x: 225, y: 320, angleDeg: -22, targetDeg: 14.5, toleranceDeg: 3.0, minDeg: -60, maxDeg: 60, range: 400, requiresHopperClear: false },
+        { id: "B", label: "Scope B", lane: "upper", x: 405, y: 320, angleDeg: 24, targetDeg: -6.5, toleranceDeg: 3.0, minDeg: -60, maxDeg: 55, range: 390, requiresHopperClear: false },
+        { id: "C", label: "Scope C", lane: "lower", x: 245, y: 560, angleDeg: 12, targetDeg: -14.0, toleranceDeg: 3.0, minDeg: -60, maxDeg: 55, range: 420, requiresHopperClear: true },
+        { id: "D", label: "Scope D", lane: "lower", x: 435, y: 560, angleDeg: -28, targetDeg: 3.5, toleranceDeg: 3.0, minDeg: -60, maxDeg: 45, range: 400, requiresHopperClear: true }
       ],
-      viaduct: { x1: 468, x2: 842, y: 510, thickness: 14, receiverX: 845, receiverY: 485 },
-      beacon: { x: 1130, y: 428, w: 48, h: 72 }
+      viaducts: [
+        { id: "upper", label: "Upper Viaduct", lane: "upper", x1: 428, x2: 772, y: 316, thickness: 14, requiredScopes: ["A", "B"] },
+        { id: "lower", label: "Lower Viaduct", lane: "lower", x1: 458, x2: 812, y: 556, thickness: 14, requiredScopes: ["C", "D"] }
+      ],
+      targets: [
+        { id: "upper-target", lane: "upper", label: "UPPER TARGET", x: 1130, y: 248, w: 48, h: 72 },
+        { id: "lower-target", lane: "lower", label: "LOWER TARGET", x: 1145, y: 488, w: 48, h: 72 }
+      ]
     },
     {
       id: 3,
@@ -414,7 +412,9 @@
     hoppers: [],
     scopes: [],
     viaduct: null,
+    viaducts: [],
     beacon: null,
+    targets: [],
     particles: [],
     grainStreams: [],
     keys: Object.create(null),
@@ -483,6 +483,7 @@
     state.chasms = cfg.chasms.map((c) => ({ ...c }));
     state.hoppers = cfg.hoppers.map((h) => ({
       ...h,
+      baseX: h.x,
       cycleState: h.kind === "cycling" ? "SAFE" : h.purged ? "PURGED" : "CLOGGED",
       screwPhase: 0
     }));
@@ -496,15 +497,32 @@
       toleranceDeg:
         initialStage && initialStage.toleranceDeg
           ? initialStage.toleranceDeg
-          : PHYSICS.alignToleranceDeg,
+          : s.toleranceDeg || PHYSICS.alignToleranceDeg,
       stageRequired: initialStage ? initialStage.targets[s.id] !== undefined : true,
       aligned: false,
       nearAligned: false,
       invalidAngle: false,
       lockFlash: 0
     }));
-    state.viaduct = { ...cfg.viaduct };
-    state.beacon = { ...cfg.beacon };
+    const rawViaducts = cfg.viaducts || (cfg.viaduct ? [cfg.viaduct] : []);
+    state.viaducts = rawViaducts.map((v, idx) => ({
+      id: v.id || `viaduct-${idx}`,
+      label: v.label || "Laser Viaduct",
+      ...v,
+      active: false,
+      power: 0,
+      connectAnim: 0
+    }));
+    state.viaduct = state.viaducts[0] || null;
+
+    const rawTargets =
+      cfg.targets ||
+      (cfg.beacon ? [{ ...cfg.beacon, id: "main", label: "SURVEY BEACON" }] : []);
+    state.targets = rawTargets.map((t) => ({
+      ...t,
+      reached: false
+    }));
+    state.beacon = state.targets[0] || null;
     state.particles = createGrainParticles();
     state.statusToast = cfg.isTutorial
       ? "Level 1 – Silo Training: Align Scope A to 0.0° to begin!"
@@ -555,7 +573,13 @@
     const cfg = LEVEL_CONFIGS[state.levelIndex];
     const hasStages = Array.isArray(cfg.alignmentStages);
     let completedCount = 0;
-    if (hasStages) {
+    let totalCount = 3;
+    if (cfg.dualLane) {
+      totalCount = state.viaducts.length + state.targets.length;
+      completedCount =
+        state.viaducts.filter((v) => v.active).length +
+        state.targets.filter((t) => t.reached).length;
+    } else if (hasStages) {
       completedCount = state.objectives.beaconReached
         ? 3
         : Math.min(2, state.alignmentStageIndex);
@@ -568,15 +592,23 @@
 
     ui.hudLevel.textContent = `LVL ${cfg.id} / ${LEVEL_CONFIGS.length}`;
     ui.hudLevelName.textContent = `Level ${cfg.id} – ${cfg.name}`;
-    ui.hudProgressText.textContent = `${completedCount} / 3`;
-    ui.hudProgressFill.style.width = `${Math.round((completedCount / 3) * 100)}%`;
+    ui.hudProgressText.textContent = `${completedCount} / ${totalCount}`;
+    ui.hudProgressFill.style.width = `${Math.round((completedCount / totalCount) * 100)}%`;
 
     const requiredScopes = state.scopes.filter((s) => s.stageRequired !== false);
     const alignedCount = requiredScopes.filter((s) => s.aligned).length;
     const anyInvalid = requiredScopes.some((s) => s.invalidAngle);
 
     let objectiveText = "Cross the laser viaduct to the Survey Beacon";
-    if (hasStages) {
+    if (cfg.dualLane) {
+      const upperV = state.viaducts.find((v) => v.lane === "upper");
+      const lowerV = state.viaducts.find((v) => v.lane === "lower");
+      const upperT = state.targets.find((t) => t.lane === "upper");
+      const lowerT = state.targets.find((t) => t.lane === "lower");
+      const uStr = upperT && upperT.reached ? "Upper ✓" : upperV && upperV.active ? "Upper: Cross!" : "Upper: Align A&B";
+      const lStr = lowerT && lowerT.reached ? "Lower ✓" : lowerV && lowerV.active ? "Lower: Cross!" : "Lower: Purge & C&D";
+      objectiveText = `${uStr} | ${lStr}`;
+    } else if (hasStages) {
       const stage = cfg.alignmentStages[state.alignmentStageIndex];
       if (state.objectives.beaconReached) {
         objectiveText = "All 3 Silo Training objectives complete!";
@@ -701,15 +733,17 @@
 
   function getActiveSolidColliders() {
     const solids = [...state.platforms];
-    if (state.viaductActive && state.viaduct) {
-      solids.push({
-        id: "laser-viaduct",
-        x: state.viaduct.x1,
-        y: state.viaduct.y,
-        w: state.viaduct.x2 - state.viaduct.x1,
-        h: state.viaduct.thickness,
-        style: "viaduct"
-      });
+    for (const v of state.viaducts) {
+      if (v.active) {
+        solids.push({
+          id: v.id,
+          x: v.x1,
+          y: v.y,
+          w: v.x2 - v.x1,
+          h: v.thickness,
+          style: "viaduct"
+        });
+      }
     }
     for (const hopper of state.hoppers) {
       if (!hopper.purged) {
@@ -851,6 +885,12 @@
       updateHUD();
     } else if (key === "2") {
       state.activeScopeId = "B";
+      updateHUD();
+    } else if (key === "3" && state.scopes.some((s) => s.id === "C")) {
+      state.activeScopeId = "C";
+      updateHUD();
+    } else if (key === "4" && state.scopes.some((s) => s.id === "D")) {
+      state.activeScopeId = "D";
       updateHUD();
     } else if (key === "x") {
       resetScopeAngles();
@@ -1070,10 +1110,20 @@
       }
     }
 
-    // Beacon goal check -> Win
-    if (state.beacon && rectsOverlap(p, state.beacon)) {
-      state.objectives.beaconReached = true;
-      setGameMode(GAME_STATES.WIN);
+    // Multi-target / Beacon goal check -> Win when all targets reached
+    for (const t of state.targets) {
+      if (!t.reached && rectsOverlap(p, t)) {
+        t.reached = true;
+        if (state.targets.every((item) => item.reached)) {
+          state.objectives.beaconReached = true;
+          setGameMode(GAME_STATES.WIN);
+          return;
+        } else {
+          state.statusToast = `${t.label} Reached! Complete the remaining lane.`;
+          state.statusToastTimer = 3.0;
+          updateHUD();
+        }
+      }
     }
   }
 
@@ -1178,24 +1228,40 @@
       }
     }
 
-    const prevViaduct = state.viaductActive;
+    // Independent viaduct activation (supports single or dual-lane viaducts)
     const isFinalStage = !hasStages || (currentStage && currentStage.isFinalViaduct);
-    state.viaductActive = isFinalStage && state.objectives.hopperPurged && allAligned;
-    state.objectives.viaductAligned = state.viaductActive;
+    let allViaductsActive = state.viaducts.length > 0;
+    for (const v of state.viaducts) {
+      const reqIds = v.requiredScopes || state.scopes.map((s) => s.id);
+      const reqScopes = state.scopes.filter((s) => reqIds.includes(s.id));
+      const needsHopper = reqScopes.some((s) => s.requiresHopperClear);
+      const hopperReady = !needsHopper || state.objectives.hopperPurged;
+      const scopesReady = reqScopes.length > 0 && reqScopes.every((s) => s.aligned);
 
-    if (state.viaductActive) {
-      state.viaductPower = Math.min(1, state.viaductPower + dt * 3.5);
-      state.viaductConnectAnim = Math.min(1, state.viaductConnectAnim + dt * 2.4);
-      if (!prevViaduct) {
-        state.viaductConnectAnim = 0.05;
-        state.statusToast = "Laser Viaduct Stabilized! Cross the chasm to the Beacon.";
-        state.statusToastTimer = 3.2;
-        statusDirty = true;
+      const wasVActive = v.active;
+      v.active = isFinalStage && hopperReady && scopesReady;
+      if (v.active) {
+        v.power = Math.min(1, v.power + dt * 3.5);
+        v.connectAnim = Math.min(1, v.connectAnim + dt * 2.4);
+        if (!wasVActive) {
+          v.connectAnim = 0.05;
+          state.statusToast = `${v.label} Stabilized!`;
+          state.statusToastTimer = 2.8;
+          statusDirty = true;
+        }
+      } else {
+        v.power = Math.max(0, v.power - dt * 4);
+        v.connectAnim = Math.max(0, v.connectAnim - dt * 3);
+        if (wasVActive) statusDirty = true;
+        allViaductsActive = false;
       }
-    } else {
-      state.viaductPower = Math.max(0, state.viaductPower - dt * 4);
-      state.viaductConnectAnim = Math.max(0, state.viaductConnectAnim - dt * 3);
-      if (prevViaduct) statusDirty = true;
+    }
+
+    state.viaductActive = allViaductsActive;
+    state.objectives.viaductAligned = allViaductsActive;
+    if (state.viaducts[0]) {
+      state.viaductPower = state.viaducts[0].power;
+      state.viaductConnectAnim = state.viaducts[0].connectAnim;
     }
 
     if (statusDirty) updateHUD();
@@ -1227,6 +1293,10 @@
       const spinSpeed =
         h.cycleState === "ACTIVE" ? 95 : h.cycleState === "WARNING" ? 36 : 8;
       h.screwPhase = ((h.screwPhase || 0) + spinSpeed * dt) % 14;
+
+      if (h.moveRangeX) {
+        h.x = h.baseX + Math.sin(state.elapsedTime * (h.moveSpeed || 1.5)) * h.moveRangeX;
+      }
     }
 
     if (hopperDirty) updateHUD();
@@ -1961,83 +2031,87 @@
   }
 
   function drawViaduct() {
-    const v = state.viaduct;
-    if (!v) return;
+    for (const v of state.viaducts) {
+      // Pylon anchors on both sides of the chasm
+      ctx.fillStyle = "#5b4933";
+      ctx.fillRect(v.x1 - 10, v.y - 22, 14, 28);
+      ctx.fillRect(v.x2 - 4, v.y - 22, 14, 28);
 
-    // Pylon anchors on both sides of the chasm
-    ctx.fillStyle = "#5b4933";
-    ctx.fillRect(v.x1 - 10, v.y - 22, 14, 28);
-    ctx.fillRect(v.x2 - 4, v.y - 22, 14, 28);
-
-    ctx.fillStyle = state.viaductActive ? "#38e4d8" : "#f0a830";
-    ctx.beginPath();
-    ctx.arc(v.x1 - 3, v.y - 10, 5, 0, Math.PI * 2);
-    ctx.arc(v.x2 + 3, v.y - 10, 5, 0, Math.PI * 2);
-    ctx.fill();
-
-    if (state.viaductPower <= 0.01) return;
-
-    const spanW = (v.x2 - v.x1) * Math.min(1, state.viaductConnectAnim || state.viaductPower);
-
-    ctx.save();
-    ctx.globalAlpha = state.viaductPower;
-
-    // Outer laser glow
-    ctx.fillStyle = "rgba(56, 228, 216, 0.25)";
-    ctx.fillRect(v.x1, v.y - 6, spanW, v.thickness + 12);
-
-    // Solid laser bridge deck
-    const beamGrad = ctx.createLinearGradient(0, v.y, 0, v.y + v.thickness);
-    beamGrad.addColorStop(0, "#b8fff8");
-    beamGrad.addColorStop(0.5, "#38e4d8");
-    beamGrad.addColorStop(1, "#168a84");
-    ctx.fillStyle = beamGrad;
-    ctx.fillRect(v.x1, v.y, spanW, v.thickness);
-
-    // Animated energy truss ticks
-    ctx.fillStyle = "rgba(255, 255, 255, 0.55)";
-    const tickOffset = (state.animTime * 80) % 28;
-    for (let tx = v.x1 + tickOffset; tx < v.x1 + spanW - 4; tx += 28) {
-      ctx.fillRect(tx, v.y + 2, 4, v.thickness - 4);
-    }
-
-    // Connection wavefront pulse during bridge formation
-    if (state.viaductConnectAnim > 0 && state.viaductConnectAnim < 1) {
-      const headX = v.x1 + spanW;
-      ctx.fillStyle = "#ffffff";
+      ctx.fillStyle = v.active ? "#38e4d8" : "#f0a830";
       ctx.beginPath();
-      ctx.arc(headX, v.y + v.thickness / 2, 11, 0, Math.PI * 2);
+      ctx.arc(v.x1 - 3, v.y - 10, 5, 0, Math.PI * 2);
+      ctx.arc(v.x2 + 3, v.y - 10, 5, 0, Math.PI * 2);
       ctx.fill();
-    }
 
-    ctx.restore();
+      if (v.power <= 0.01) continue;
+
+      const spanW = (v.x2 - v.x1) * Math.min(1, v.connectAnim || v.power);
+
+      ctx.save();
+      ctx.globalAlpha = v.power;
+
+      // Outer laser glow
+      ctx.fillStyle = "rgba(56, 228, 216, 0.25)";
+      ctx.fillRect(v.x1, v.y - 6, spanW, v.thickness + 12);
+
+      // Solid laser bridge deck
+      const beamGrad = ctx.createLinearGradient(0, v.y, 0, v.y + v.thickness);
+      beamGrad.addColorStop(0, "#b8fff8");
+      beamGrad.addColorStop(0.5, "#38e4d8");
+      beamGrad.addColorStop(1, "#168a84");
+      ctx.fillStyle = beamGrad;
+      ctx.fillRect(v.x1, v.y, spanW, v.thickness);
+
+      // Animated energy truss ticks
+      ctx.fillStyle = "rgba(255, 255, 255, 0.55)";
+      const tickOffset = (state.animTime * 80) % 28;
+      for (let tx = v.x1 + tickOffset; tx < v.x1 + spanW - 4; tx += 28) {
+        ctx.fillRect(tx, v.y + 2, 4, v.thickness - 4);
+      }
+
+      // Connection wavefront pulse during bridge formation
+      if (v.connectAnim > 0 && v.connectAnim < 1) {
+        const headX = v.x1 + spanW;
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(headX, v.y + v.thickness / 2, 11, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
   }
 
   function drawBeacon() {
-    const b = state.beacon;
-    if (!b) return;
+    for (const b of state.targets) {
+      // Base pedestal
+      ctx.fillStyle = "#4f3e2b";
+      ctx.fillRect(b.x, b.y + b.h - 14, b.w, 14);
+      ctx.fillStyle = "#7a6142";
+      ctx.fillRect(b.x + 8, b.y + 18, b.w - 16, b.h - 32);
 
-    // Base pedestal
-    ctx.fillStyle = "#4f3e2b";
-    ctx.fillRect(b.x, b.y + b.h - 14, b.w, 14);
-    ctx.fillStyle = "#7a6142";
-    ctx.fillRect(b.x + 8, b.y + 18, b.w - 16, b.h - 32);
+      // Rotating crystal prism (bright cyan/green when reached)
+      const pulse = b.reached ? 1 : 0.65 + 0.35 * Math.sin(state.animTime * 4);
+      ctx.fillStyle = b.reached
+        ? "rgba(56, 228, 216, 0.95)"
+        : `rgba(88, 214, 141, ${pulse})`;
+      ctx.beginPath();
+      ctx.moveTo(b.x + b.w / 2, b.y);
+      ctx.lineTo(b.x + b.w - 8, b.y + 18);
+      ctx.lineTo(b.x + b.w / 2, b.y + 34);
+      ctx.lineTo(b.x + 8, b.y + 18);
+      ctx.closePath();
+      ctx.fill();
 
-    // Rotating crystal prism
-    const pulse = 0.65 + 0.35 * Math.sin(state.animTime * 4);
-    ctx.fillStyle = `rgba(88, 214, 141, ${pulse})`;
-    ctx.beginPath();
-    ctx.moveTo(b.x + b.w / 2, b.y);
-    ctx.lineTo(b.x + b.w - 8, b.y + 18);
-    ctx.lineTo(b.x + b.w / 2, b.y + 34);
-    ctx.lineTo(b.x + 8, b.y + 18);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.fillStyle = "#58d68d";
-    ctx.font = "700 12px Segoe UI, sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("SURVEY BEACON", b.x + b.w / 2, b.y - 10);
+      ctx.fillStyle = b.reached ? "#38e4d8" : "#58d68d";
+      ctx.font = "700 12px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(
+        b.reached ? `${b.label} ✓` : b.label,
+        b.x + b.w / 2,
+        b.y - 10
+      );
+    }
   }
 
   function drawPlayer() {
@@ -2135,8 +2209,8 @@
 
     const stages = cfg.alignmentStages || [];
     const stage = stages[state.alignmentStageIndex];
-    const totalSteps = stages.length || 1;
-    const cardH = cfg.isTutorial ? 74 : 52;
+    const totalSteps = cfg.dualLane ? state.viaducts.length : stages.length || 1;
+    const cardH = cfg.isTutorial || cfg.dualLane ? 74 : 52;
 
     ctx.save();
     ctx.fillStyle = "rgba(18, 14, 10, 0.84)";
@@ -2145,12 +2219,16 @@
     ctx.fillRect(20, 62, 535, cardH);
     ctx.strokeRect(20, 62, 535, cardH);
 
-    // Alignment sequence progress pips
+    // Alignment sequence / lane progress pips
     for (let i = 0; i < totalSteps; i++) {
       const pipX = 435 + i * 32;
       const pipY = 76;
-      const done = i < state.alignmentStageIndex || state.viaductActive;
-      const active = i === state.alignmentStageIndex && !state.viaductActive;
+      const done = cfg.dualLane
+        ? Boolean(state.viaducts[i] && state.viaducts[i].active)
+        : i < state.alignmentStageIndex || state.viaductActive;
+      const active = cfg.dualLane
+        ? !done
+        : i === state.alignmentStageIndex && !state.viaductActive;
       ctx.fillStyle = done ? "#58d68d" : active ? "#ffd166" : "#2f261c";
       ctx.beginPath();
       ctx.arc(pipX, pipY, 9, 0, Math.PI * 2);
@@ -2170,16 +2248,26 @@
     ctx.font = "700 12px Segoe UI, sans-serif";
     const header = cfg.isTutorial
       ? `LEVEL 1 – SILO TRAINING (${Math.min(totalSteps, state.alignmentStageIndex + 1)}/${totalSteps})`
-      : `LEVEL ${cfg.id} – ${cfg.name.toUpperCase()} (${Math.min(totalSteps, state.alignmentStageIndex + 1)}/${totalSteps})`;
+      : cfg.dualLane
+        ? `LEVEL 2 – SPLIT LANE CHALLENGE`
+        : `LEVEL ${cfg.id} – ${cfg.name.toUpperCase()} (${Math.min(totalSteps, state.alignmentStageIndex + 1)}/${totalSteps})`;
     ctx.fillText(header, 32, 81);
 
     ctx.fillStyle = "#f4ead5";
     ctx.font = "600 12px Segoe UI, sans-serif";
-    const line1 = state.viaductActive
-      ? "Laser Viaduct Locked! Cross to the East Survey Beacon."
-      : stage
-        ? stage.label
-        : "Align Scope A & Scope B to form the Laser Viaduct.";
+    let line1 = "";
+    if (cfg.dualLane) {
+      const scopeBadges = state.scopes
+        .map((s) => `${s.id}:${s.aligned ? "✓" : "○"}`)
+        .join("  ");
+      line1 = `Scopes: ${scopeBadges}   |   Keys 1-4 or Click`;
+    } else {
+      line1 = state.viaductActive
+        ? "Laser Viaduct Locked! Cross to the East Survey Beacon."
+        : stage
+          ? stage.label
+          : "Align Scope A & Scope B to form the Laser Viaduct.";
+    }
     ctx.fillText(line1, 32, 100);
 
     if (cfg.isTutorial) {
@@ -2187,6 +2275,14 @@
       ctx.font = "500 11px Segoe UI, sans-serif";
       ctx.fillText(
         "Controls: A/D Move • Space Jump • E Purge • 1/2 Scope • Q/E or Mouse Aim • X Reset Optics",
+        32,
+        122
+      );
+    } else if (cfg.dualLane) {
+      ctx.fillStyle = "#b09f82";
+      ctx.font = "500 11px Segoe UI, sans-serif";
+      ctx.fillText(
+        "Upper Lane (A&B) -> Upper Target  |  Lower Lane (Purge #2A, C&D) -> Lower Target",
         32,
         122
       );
