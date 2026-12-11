@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Granary Theodolite — Phase 1: Project Foundation</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="game-shell">
+    <!-- Top Professional HUD -->
+    <header id="hud" aria-label="Game Status HUD">
+      <div class="hud-group hud-left">
+        <div class="hud-badge">
+          <span class="hud-label">SECTOR</span>
+          <span id="hud-level" class="hud-value">LVL 1 / 5</span>
+        </div>
+        <div class="hud-badge hud-title-badge">
+          <span class="hud-label">ELEVATOR</span>
+          <span id="hud-level-name" class="hud-value">West Silo Tutorial</span>
+        </div>
+      </div>
+
+      <div class="hud-group hud-center">
+        <div class="hud-objective-box">
+          <span class="hud-label">ACTIVE OBJECTIVE</span>
+          <span id="hud-objective" class="hud-value">Purge the clogged auger hopper</span>
+        </div>
+        <div class="hud-progress-wrap">
+          <div class="hud-progress-header">
+            <span class="hud-label">PROGRESS</span>
+            <span id="hud-progress-text" class="hud-value-sm">0 / 3</span>
+          </div>
+          <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div id="hud-progress-fill" class="progress-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-group hud-right">
+        <div class="hud-badge">
+          <span class="hud-label">STATUS</span>
+          <span id="hud-status" class="hud-value status-ready">STANDBY</span>
+        </div>
+        <div class="hud-controls">
+          <button id="btn-restart-hud" class="hud-btn" type="button" title="Instant Restart (R)">
+            Restart <kbd>R</kbd>
+          </button>
+          <button id="btn-pause-hud" class="hud-btn" type="button" title="Pause Game (P / Esc)">
+            Pause <kbd>P</kbd>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Single-Screen Canvas Stage -->
+    <main id="stage-wrap">
+      <canvas id="game-canvas" width="1280" height="720"></canvas>
+
+      <!-- Start Screen Overlay -->
+      <section id="screen-start" class="overlay-screen active" aria-label="Start Screen">
+        <div class="panel start-panel">
+          <div class="panel-eyebrow">PHASE 1 &bull; PROJECT FOUNDATION</div>
+          <h1>GRANARY THEODOLITE</h1>
+          <p class="panel-subtitle">
+            Operate twin optical theodolite scopes inside terraced grain elevators to project
+            straight laser viaducts across deep industrial chasms.
+          </p>
+
+          <div class="controls-grid">
+            <div class="control-card">
+              <h3>Unit Movement</h3>
+              <p><kbd>A</kbd> <kbd>D</kbd> or <kbd>&larr;</kbd> <kbd>&rarr;</kbd> Move Rig</p>
+              <p><kbd>W</kbd> / <kbd>Space</kbd> Jump &bull; <kbd>E</kbd> Interact / Purge</p>
+            </div>
+            <div class="control-card">
+              <h3>Theodolite Scopes</h3>
+              <p><kbd>1</kbd> / <kbd>2</kbd> Select Scope A or B</p>
+              <p><kbd>Q</kbd> / <kbd>E</kbd> or <strong>Mouse Drag</strong> Aim Sight Line</p>
+            </div>
+            <div class="control-card">
+              <h3>System</h3>
+              <p><kbd>R</kbd> Instant Restart</p>
+              <p><kbd>P</kbd> or <kbd>Esc</kbd> Pause Menu</p>
+            </div>
+          </div>
+
+          <div class="level-select-bar">
+            <span class="hud-label">SELECT SECTOR</span>
+            <div id="level-select-buttons" class="level-buttons"></div>
+          </div>
+
+          <div class="panel-actions">
+            <button id="btn-start-game" class="btn-primary" type="button">
+              Launch Level 1 Tutorial
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Pause Overlay -->
+      <section id="screen-pause" class="overlay-screen" aria-label="Pause Screen">
+        <div class="panel compact-panel">
+          <div class="panel-eyebrow">OPERATIONS SUSPENDED</div>
+          <h2>PAUSED</h2>
+          <p id="pause-level-info" class="panel-subtitle">Level 1: West Silo Tutorial</p>
+          <div class="panel-actions vertical">
+            <button id="btn-resume" class="btn-primary" type="button">Resume Operations</button>
+            <button id="btn-restart-pause" class="btn-secondary" type="button">Instant Restart (R)</button>
+            <button id="btn-menu-pause" class="btn-ghost" type="button">Return to Title</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Win Overlay -->
+      <section id="screen-win" class="overlay-screen" aria-label="Level Complete Screen">
+        <div class="panel compact-panel win-panel">
+          <div class="panel-eyebrow">VIADUCT VERIFIED</div>
+          <h2>SECTOR CLEARED</h2>
+          <p id="win-summary" class="panel-subtitle">
+            All objectives completed. Laser viaduct stabilized across the chasm.
+          </p>
+          <div class="stats-row">
+            <div class="stat-pill">
+              <span class="hud-label">TIME</span>
+              <span id="win-time" class="hud-value">00.0s</span>
+            </div>
+            <div class="stat-pill">
+              <span class="hud-label">OBJECTIVES</span>
+              <span id="win-objectives" class="hud-value">3 / 3</span>
+            </div>
+          </div>
+          <div class="panel-actions vertical">
+            <button id="btn-next-level" class="btn-primary" type="button">Next Sector</button>
+            <button id="btn-replay-win" class="btn-secondary" type="button">Replay Sector (R)</button>
+            <button id="btn-menu-win" class="btn-ghost" type="button">Return to Title</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Game Over Overlay -->
+      <section id="screen-gameover" class="overlay-screen" aria-label="Game Over Screen">
+        <div class="panel compact-panel gameover-panel">
+          <div class="panel-eyebrow">SAFETY INTERLOCK TRIGGERED</div>
+          <h2>RIG LOST</h2>
+          <p id="gameover-reason" class="panel-subtitle">
+            Theodolite control unit fell into the open grain chasm.
+          </p>
+          <div class="panel-actions vertical">
+            <button id="btn-retry" class="btn-primary" type="button">Instant Restart (R)</button>
+            <button id="btn-menu-gameover" class="btn-ghost" type="button">Return to Title</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Status Strip -->
+    <footer id="footer-bar">
+      <span id="footer-hint">Tip: Move with A/D, Jump with Space, click or press 1/2 to aim Theodolite Scopes.</span>
+      <span class="footer-arch">Architecture v1.0 &bull; 5 Sectors Configured &bull; 20-Phase Ready</span>
+    </footer>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
